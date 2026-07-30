@@ -32,6 +32,7 @@ import shutil
 import subprocess
 import sys
 import urllib.request
+from collections import Counter
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Final
@@ -41,11 +42,13 @@ sys.path.insert(0, str(REPO_ROOT))
 
 from src.data.constants import (  # noqa: E402
     EXPECTED_PLANTDOC_IMAGES,
-    EXPECTED_PLANTVILLAGE_IMAGES,
+    EXPECTED_PLANTVILLAGE_COLOR_IMAGES,
+    EXPECTED_PLANTVILLAGE_SEGMENTED_IMAGES,
     PLANTDOC_CLASSES,
     PLANTVILLAGE_CLASSES,
-    SEGMENTED_SUFFIX,
+    SEGMENTED_ONLY_ORPHAN,
 )
+from src.data.index import join_key, source_key  # noqa: E402
 
 DATA_DIR: Final[Path] = REPO_ROOT / "data"
 PV_DIR: Final[Path] = DATA_DIR / "plantvillage"
@@ -142,6 +145,53 @@ def fetch_plantdoc(force: bool) -> None:
     else:
         print("PlantDoc clone present, skipping (use --force to re-clone).")
 
+    recovered = recover_case_collisions()
+    if recovered:
+        print(f"Recovered {len(recovered)} file(s) shadowed by case-insensitive filenames.")
+
+
+def recover_case_collisions() -> list[str]:
+    """Write out PlantDoc files that a case-insensitive filesystem swallowed.
+
+    Six PlantDoc images share a name with another image up to case — for example
+    ``Apple rust leaf/CAR1.jpg`` and ``Apple rust leaf/car1.jpg``. On macOS APFS,
+    which is case-insensitive by default, checking out the second overwrites the
+    first and the working tree ends up six images short, with no error from git.
+
+    The blobs differ, so these are distinct images, not a duplicated entry in the
+    repository. They are written back under a ``__case2`` suffix. (Whether they
+    are near-duplicates of each other is a question for the dedup stage, which is
+    where it belongs.)
+
+    Returns:
+        The recovered paths, relative to the PlantDoc root.
+    """
+    listing = run(["git", "-C", str(PD_DIR), "ls-files", "-s", "train/", "test/"])
+    by_lower: dict[str, list[tuple[str, str]]] = {}
+    for line in listing.splitlines():
+        meta, _, name = line.partition("\t")
+        blob = meta.split()[1]
+        by_lower.setdefault(name.lower(), []).append((blob, name))
+
+    recovered: list[str] = []
+    for entries in by_lower.values():
+        if len(entries) < 2:
+            continue
+        # Whichever name git checked out last is the one on disk; the others are
+        # the casualties. Sort for determinism and keep the first as canonical.
+        for index, (blob, name) in enumerate(sorted(entries)[1:], start=2):
+            destination = PD_DIR / f"{Path(name).with_suffix('')}__case{index}{Path(name).suffix}"
+            if destination.exists():
+                continue
+            blob_bytes = subprocess.run(
+                ["git", "-C", str(PD_DIR), "cat-file", "blob", blob],
+                check=True,
+                capture_output=True,
+            ).stdout
+            destination.write_bytes(blob_bytes)
+            recovered.append(str(destination.relative_to(PD_DIR)))
+    return recovered
+
 
 # ---------------------------------------------------------------- verification
 
@@ -158,66 +208,97 @@ def verify_plantvillage(problems: list[Problem]) -> dict[str, object]:
     """Check class coverage, counts, and the color <-> segmented join.
 
     Experiment 3 builds its background masks by joining a color image to its
-    segmented twin on the filename stem. If that join is not total, the
-    background-only condition would be computed over a different image set than
-    the color condition, and the comparison would be meaningless. So the join is
-    verified here, for all 38 classes, rather than assumed.
+    segmented twin. If that join is not total, the background conditions would be
+    computed over a different image set than the color condition, and the whole
+    ablation would be confounded. So the join is verified here, for all 38
+    classes, using exactly the two-stage rule ``src.data.index`` applies: whole
+    stem first, then the source-photo suffix where it is unambiguous.
+
+    One segmented image has no color twin at all. It is expected, named in
+    ``SEGMENTED_ONLY_ORPHAN``, and reported rather than treated as an error.
     """
     per_class: dict[str, dict[str, object]] = {}
     totals = dict.fromkeys(PV_VARIANTS, 0)
+    unmatched_color: list[str] = []
+    unmatched_segmented: list[str] = []
 
     for cls in PLANTVILLAGE_CLASSES:
         entry: dict[str, object] = {}
-        stems: dict[str, set[str]] = {}
+        files_by_variant: dict[str, list[Path]] = {}
 
         for variant in PV_VARIANTS:
             directory = PV_DIR / "raw" / variant / cls
             if not directory.is_dir():
                 problems.append(Problem(f"{variant}/{cls}", "directory missing"))
-                stems[variant] = set()
+                files_by_variant[variant] = []
                 continue
             files = image_files(directory)
+            files_by_variant[variant] = files
             totals[variant] += len(files)
             entry[f"{variant}_count"] = len(files)
             entry[f"{variant}_sha256"] = hash_file_list(files)
-            stems[variant] = {_join_key(p.name) for p in files}
 
-        only_color = stems.get("color", set()) - stems.get("segmented", set())
-        only_seg = stems.get("segmented", set()) - stems.get("color", set())
-        entry["join_orphans_color_only"] = len(only_color)
-        entry["join_orphans_segmented_only"] = len(only_seg)
-        if only_color or only_seg:
-            problems.append(
-                Problem(
-                    cls,
-                    f"color/segmented join incomplete: {len(only_color)} color-only, "
-                    f"{len(only_seg)} segmented-only (examples: "
-                    f"{sorted(only_color | only_seg)[:3]})",
-                )
-            )
+        segmented = files_by_variant.get("segmented", [])
+        by_stem = {join_key(p.name): p for p in segmented}
+        source_counts = Counter(source_key(p.name) for p in segmented)
+        by_source = {
+            source_key(p.name): p for p in segmented if source_counts[source_key(p.name)] == 1
+        }
+
+        matched: set[str] = set()
+        class_unmatched: list[str] = []
+        for path in files_by_variant.get("color", []):
+            twin = by_stem.get(join_key(path.name)) or by_source.get(source_key(path.name))
+            if twin is None:
+                class_unmatched.append(f"{cls}/{path.name}")
+            else:
+                matched.add(twin.name)
+
+        leftover = [f"{cls}/{join_key(p.name)}" for p in segmented if p.name not in matched]
+        unmatched_color.extend(class_unmatched)
+        unmatched_segmented.extend(leftover)
+
+        entry["joined"] = len(matched)
+        entry["unmatched_color"] = len(class_unmatched)
+        entry["unmatched_segmented"] = len(leftover)
         per_class[cls] = entry
 
-    if totals["color"] != EXPECTED_PLANTVILLAGE_IMAGES:
+    if unmatched_color:
         problems.append(
             Problem(
-                "plantvillage/color",
-                f"{totals['color']} images, expected {EXPECTED_PLANTVILLAGE_IMAGES}",
+                "plantvillage",
+                f"{len(unmatched_color)} color images have no segmented twin under either "
+                f"join key, e.g. {unmatched_color[:3]}",
             )
         )
 
-    return {"totals": totals, "per_class": per_class}
+    unexpected_orphans = [p for p in unmatched_segmented if p != SEGMENTED_ONLY_ORPHAN]
+    if unexpected_orphans:
+        problems.append(
+            Problem(
+                "plantvillage",
+                f"{len(unexpected_orphans)} unexpected segmented-only images, "
+                f"e.g. {unexpected_orphans[:3]}",
+            )
+        )
 
+    for variant, expected in (
+        ("color", EXPECTED_PLANTVILLAGE_COLOR_IMAGES),
+        ("segmented", EXPECTED_PLANTVILLAGE_SEGMENTED_IMAGES),
+    ):
+        if totals[variant] != expected:
+            problems.append(
+                Problem(
+                    f"plantvillage/{variant}",
+                    f"{totals[variant]} images, expected {expected}",
+                )
+            )
 
-def _join_key(filename: str) -> str:
-    """Filename stem shared by a color image and its segmented twin.
-
-    ``<uuid>___RS_HL 1864.JPG``  and
-    ``<uuid>___RS_HL 1864_final_masked.jpg``  both key to ``<uuid>___RS_HL 1864``.
-    """
-    stem = Path(filename).stem
-    if stem.endswith(SEGMENTED_SUFFIX):
-        stem = stem[: -len(SEGMENTED_SUFFIX)]
-    return stem
+    return {
+        "totals": totals,
+        "per_class": per_class,
+        "segmented_only": sorted(unmatched_segmented),
+    }
 
 
 def verify_plantdoc(problems: list[Problem]) -> dict[str, object]:

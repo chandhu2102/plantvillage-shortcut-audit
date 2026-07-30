@@ -19,6 +19,7 @@ orig_split      PlantDoc only: ``train``/``test`` as shipped upstream
 from __future__ import annotations
 
 import json
+from collections import Counter
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Final
@@ -42,11 +43,28 @@ INDEX_COLUMNS: Final[tuple[str, ...]] = (
 
 
 def join_key(filename: str) -> str:
-    """Stem shared by a color image and its ``_final_masked`` segmented twin."""
+    """Full stem, with the segmented variant's ``_final_masked`` suffix removed."""
     stem = Path(filename).stem
     if stem.endswith(SEGMENTED_SUFFIX):
         stem = stem[: -len(SEGMENTED_SUFFIX)]
     return stem
+
+
+def source_key(filename: str) -> str:
+    """The part after ``___``: the source-photo code, e.g. ``RS_HL 1864``.
+
+    The fallback join key. PlantVillage's two variants are not consistently
+    named — every color file in ``Corn_(maize)___Common_rust_`` is missing the
+    UUID prefix its segmented twin carries, and a handful of files elsewhere
+    have the same problem in the other direction. The source-photo suffix
+    survives in both, so it joins what the stem cannot.
+
+    It is only a *fallback* because it is not always unique: 21 files across
+    three classes share a suffix with another file under a different UUID —
+    the same source photograph stored twice. Those are reported by the dedup
+    stage rather than merged here.
+    """
+    return join_key(filename).split("___")[-1]
 
 
 def leaf_map_key(filename: str) -> str:
@@ -111,9 +129,10 @@ def build_plantvillage_index(root: Path, leaf_map_path: Path | None = None) -> p
 
     Raises:
         FileNotFoundError: if the color tree is missing.
-        ValueError: if any color image has no segmented counterpart. Experiment 3
-            compares conditions over an identical image set, so a partial join
-            must fail loudly here rather than quietly shrink one condition.
+        ValueError: if any color image has no segmented counterpart under either
+            join key. Experiment 3 compares conditions over an identical image
+            set, so a partial join must fail loudly here rather than quietly
+            shrink one condition.
     """
     color_root = root / "raw" / "color"
     segmented_root = root / "raw" / "segmented"
@@ -126,10 +145,18 @@ def build_plantvillage_index(root: Path, leaf_map_path: Path | None = None) -> p
     missing_twins: list[str] = []
 
     for cls in PLANTVILLAGE_CLASSES:
-        segmented_by_key = {join_key(p.name): p for p in _images_in(segmented_root / cls)}
+        segmented = list(_images_in(segmented_root / cls))
+        by_stem = {join_key(p.name): p for p in segmented}
+        # The fallback index only holds source keys that identify one file
+        # unambiguously; an ambiguous one must not silently pick a twin.
+        source_counts = Counter(source_key(p.name) for p in segmented)
+        by_source = {
+            source_key(p.name): p for p in segmented if source_counts[source_key(p.name)] == 1
+        }
+
         for path in _images_in(color_root / cls):
             key = join_key(path.name)
-            twin = segmented_by_key.get(key)
+            twin = by_stem.get(key) or by_source.get(source_key(path.name))
             if twin is None:
                 missing_twins.append(f"{cls}/{path.name}")
                 continue
@@ -152,7 +179,14 @@ def build_plantvillage_index(root: Path, leaf_map_path: Path | None = None) -> p
             f"{missing_twins[:3]}. Re-run scripts/fetch_data.py --verify-only."
         )
 
-    return pd.DataFrame(rows, columns=list(INDEX_COLUMNS))
+    frame = pd.DataFrame(rows, columns=list(INDEX_COLUMNS))
+    duplicated = frame["image_id"].duplicated()
+    if duplicated.any():
+        raise ValueError(
+            f"duplicate image ids in PlantVillage index: "
+            f"{frame.loc[duplicated, 'image_id'].tolist()[:3]}"
+        )
+    return frame
 
 
 def build_plantdoc_index(root: Path) -> pd.DataFrame:

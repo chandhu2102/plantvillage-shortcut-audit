@@ -1,0 +1,519 @@
+{
+  "leaf_map": {
+    "distinct_leaf_ids": 7946,
+    "keys": 40328,
+    "present": true,
+    "sha256": "3b4b253683c6911744959a3870a92509b1faa1ee34e9f8585e21d0fe6337a25b",
+    "url": "https://huggingface.co/datasets/mohanty/PlantVillage/resolve/main/leaf_grouping/leaf-map.json"
+  },
+  "plantdoc": {
+    "commit": "5467f6012d78d1c446145d5f582da6096f852ae8",
+    "license": "CC-BY-4.0",
+    "note": "Cropped classification set; the paper reports 2,598 images, the repository ships 2,578.",
+    "per_class": {
+      "Apple Scab Leaf": {
+        "sha256": "b20964d1d73bf13008e175a3aa4b230a3a89adee58b9316a63ef2efb79e77bd4",
+        "test_count": 10,
+        "train_count": 83
+      },
+      "Apple leaf": {
+        "sha256": "048b055568dc87c89d01098bb9ba3608fef707b5def963c3820ac68bbb0f1c10",
+        "test_count": 9,
+        "train_count": 82
+      },
+      "Apple rust leaf": {
+        "sha256": "92d30a3f1d9260dfadb86b77d26e5785c434757c39dca4d4d6203fbffc19d84e",
+        "test_count": 10,
+        "train_count": 79
+      },
+      "Bell_pepper leaf": {
+        "sha256": "8786949f9a1df1eadef6f26f529ced6d894bcf6a857e6a9969dbdf711e2adcf3",
+        "test_count": 8,
+        "train_count": 53
+      },
+      "Bell_pepper leaf spot": {
+        "sha256": "3d35ecbd3d2caa35e9272b591480d9c2a784c09b05092560d4a3c7d3296b05e9",
+        "test_count": 9,
+        "train_count": 62
+      },
+      "Blueberry leaf": {
+        "sha256": "126d91cb85a48088bee332c27c60ff700c36d6503d86b1212c825f4e61611fe5",
+        "test_count": 11,
+        "train_count": 106
+      },
+      "Cherry leaf": {
+        "sha256": "339650256ba20727f34cb4eb3cea6ce4060cb0dcdce2fc5d58d0ea1583fda5a0",
+        "test_count": 10,
+        "train_count": 47
+      },
+      "Corn Gray leaf spot": {
+        "sha256": "ee630a10740370ec98c2bf37e916fca99b15dbf0aff90acc843f528ef572bd19",
+        "test_count": 4,
+        "train_count": 64
+      },
+      "Corn leaf blight": {
+        "sha256": "563beb540ab2c2c5b0905786401eb1e4c083a2d9189df287d6c89f92a0fc4b51",
+        "test_count": 12,
+        "train_count": 180
+      },
+      "Corn rust leaf": {
+        "sha256": "3de567cdc0c5d78b1c3702da0db774e0f6b1f98c07f5f073a79952c11c90bdaf",
+        "test_count": 10,
+        "train_count": 106
+      },
+      "Peach leaf": {
+        "sha256": "5b2733201a98bbb4a1718aa0f1ab3dc7f801f08898e726e115d4fe79ee28ae12",
+        "test_count": 9,
+        "train_count": 103
+      },
+      "Potato leaf early blight": {
+        "sha256": "d0d96736077658238e8c4c3e0a6a58c405585fe1e60ca43dda65896f3c4c410a",
+        "test_count": 8,
+        "train_count": 109
+      },
+      "Potato leaf late blight": {
+        "sha256": "ecd5cd9f46568efadb63b4e572b8dbf645d63d0a15cbb098d9217bc409e56a57",
+        "test_count": 8,
+        "train_count": 97
+      },
+      "Raspberry leaf": {
+        "sha256": "38cf50d3d2fda930f168682f03e0ab769b7875257aa47a53a5b198141516709f",
+        "test_count": 7,
+        "train_count": 112
+      },
+      "Soyabean leaf": {
+        "sha256": "9782d26d7dc8dcb7fbefd993c2f82b9fe4248229229e17772bd66dede58c2198",
+        "test_count": 8,
+        "train_count": 57
+      },
+      "Squash Powdery mildew leaf": {
+        "sha256": "c525fab186beaef7f516d2dd5ea84410b958d1349fb7d20fc4f8fbb5fa2c5713",
+        "test_count": 6,
+        "train_count": 124
+      },
+      "Strawberry leaf": {
+        "sha256": "b1cf540986574e05c27f9dcb7a6cf5e9f4c3076d4473f841deb99e55330e6a7e",
+        "test_count": 8,
+        "train_count": 88
+      },
+      "Tomato Early blight leaf": {
+        "sha256": "0c416a80df07de98622caa5201d020c0f2ebb4429f86be2dba6ce9749a2429b2",
+        "test_count": 9,
+        "train_count": 79
+      },
+      "Tomato Septoria leaf spot": {
+        "sha256": "f03d8c907530ac163e7e0b2b96b92b23fee32f34781d0f488119c7e66ee5db46",
+        "test_count": 11,
+        "train_count": 140
+      },
+      "Tomato leaf": {
+        "sha256": "fd917a80a40bce01e383a9b47feb4fa223e67e9742825ee85b02f6599f24656c",
+        "test_count": 8,
+        "train_count": 55
+      },
+      "Tomato leaf bacterial spot": {
+        "sha256": "c37e4f0112d8887bec567e3f2fb69359352476564575c1513a26b2cb76176ee3",
+        "test_count": 9,
+        "train_count": 101
+      },
+      "Tomato leaf late blight": {
+        "sha256": "c32cbb48d25cc81436be1bdad546f30fa412a06bfbce916c71c6950e4cbb68bc",
+        "test_count": 10,
+        "train_count": 101
+      },
+      "Tomato leaf mosaic virus": {
+        "sha256": "7f8ddf31644ecd732bf76ab7bdb02d431d04a3c52fa657af380104f39593e9ed",
+        "test_count": 10,
+        "train_count": 44
+      },
+      "Tomato leaf yellow virus": {
+        "sha256": "64b5a7bca993994bdfc32958088194c6f831ef778002726a2f1b18542c5eeffd",
+        "test_count": 6,
+        "train_count": 70
+      },
+      "Tomato mold leaf": {
+        "sha256": "29b4d5a7d66979d9240383af0f7d81cd7754384a7050239f0f1e9ecafe241086",
+        "test_count": 6,
+        "train_count": 85
+      },
+      "Tomato two spotted spider mites leaf": {
+        "sha256": "ef4b9be4882850001618eb4f311e32528c056a0db92881590c6adbb5b8e36a56",
+        "test_count": 0,
+        "train_count": 2
+      },
+      "grape leaf": {
+        "sha256": "ee8c7d25c1c0cc80e3b82c86b064836c8e61e1a5a9961bb2ba7ffcc39ca6aa1b",
+        "test_count": 12,
+        "train_count": 57
+      },
+      "grape leaf black rot": {
+        "sha256": "b2d1fc38ca5da1af9c98e8a4a1d4ba176c73357b4f8524dd10adfc08ee5ac25a",
+        "test_count": 8,
+        "train_count": 56
+      }
+    },
+    "repo": "https://github.com/pratikkayal/PlantDoc-Dataset.git",
+    "total": 2578
+  },
+  "plantvillage": {
+    "commit": "7f7ecc7e1eaca78107e3affe7cb5abd9427e139a",
+    "license": "CC-BY-SA-3.0",
+    "per_class": {
+      "Apple___Apple_scab": {
+        "color_count": 630,
+        "color_sha256": "61bbd7c9dbfe915cc03034ab3ca092dc4b03a7b52989551ff6757a51a34adb6f",
+        "joined": 630,
+        "segmented_count": 630,
+        "segmented_sha256": "f7f0e0be27d98b0a48ff7238aa2d4d5c1531e6c0ba3c4e6b4730b20ff01aa9e5",
+        "unmatched_color": 0,
+        "unmatched_segmented": 0
+      },
+      "Apple___Black_rot": {
+        "color_count": 621,
+        "color_sha256": "145c5860a34b030ccc74bf97a270cbdd8fa0e550fa09eca7d8a6e0883288be1b",
+        "joined": 621,
+        "segmented_count": 621,
+        "segmented_sha256": "9c714b63a66c2a1b232b97c3016fa00f2e237ad2bc1449e140bffc0f5e5ac031",
+        "unmatched_color": 0,
+        "unmatched_segmented": 0
+      },
+      "Apple___Cedar_apple_rust": {
+        "color_count": 275,
+        "color_sha256": "c9eff37441a478416f51ab581b2cb4752a5fe5c095ceb39bb512a70ba7e2349f",
+        "joined": 275,
+        "segmented_count": 275,
+        "segmented_sha256": "05e7eca101bfeba7bb1cf7645bae11a55c1842ee3d9069180a069bd02764a4e9",
+        "unmatched_color": 0,
+        "unmatched_segmented": 0
+      },
+      "Apple___healthy": {
+        "color_count": 1645,
+        "color_sha256": "e4eadc59c312639fd935caf101720fddef414eb25b5e86e5e5d28e3a072fe249",
+        "joined": 1645,
+        "segmented_count": 1645,
+        "segmented_sha256": "ad80be7ed49ff5e86cda265818592f74a06cb1f24474fdb0c3b0d5cd88b7a88f",
+        "unmatched_color": 0,
+        "unmatched_segmented": 0
+      },
+      "Blueberry___healthy": {
+        "color_count": 1502,
+        "color_sha256": "175e341c849a0f9a0f08c3094f1e610b71fc3a1077b2481ac587745e26ec2e1a",
+        "joined": 1502,
+        "segmented_count": 1502,
+        "segmented_sha256": "5a1b2e508252b0edb6275bfc33ee3ce687d742d20f9cedf473a9977f6cb7921e",
+        "unmatched_color": 0,
+        "unmatched_segmented": 0
+      },
+      "Cherry_(including_sour)___Powdery_mildew": {
+        "color_count": 1052,
+        "color_sha256": "641f1fe11ec4feb3d07adbf3e122a7656b0f29dca95e34f78c9455c271ad0dbd",
+        "joined": 1052,
+        "segmented_count": 1052,
+        "segmented_sha256": "2bc66ce2400876251c6969fa23c7d6fdd7082f57562103ee597c7670e7ef5334",
+        "unmatched_color": 0,
+        "unmatched_segmented": 0
+      },
+      "Cherry_(including_sour)___healthy": {
+        "color_count": 854,
+        "color_sha256": "70dd302e056033316f8512c907cb77eaa39abdc62c1bbdafb74fdd9b3a2ddfc6",
+        "joined": 854,
+        "segmented_count": 854,
+        "segmented_sha256": "e9603abeee46ca07e82f6865b0754671482c2dd1c0bf9e65c94711952aae227f",
+        "unmatched_color": 0,
+        "unmatched_segmented": 0
+      },
+      "Corn_(maize)___Cercospora_leaf_spot Gray_leaf_spot": {
+        "color_count": 513,
+        "color_sha256": "09a5d558705ea92a98af3891b5d9e252d07bc4b4ce43ccca2943799fbd63eb60",
+        "joined": 513,
+        "segmented_count": 513,
+        "segmented_sha256": "6da61ccdd15506abfb4c55e9af08b84f689ec26b95f90cee910539b27d562015",
+        "unmatched_color": 0,
+        "unmatched_segmented": 0
+      },
+      "Corn_(maize)___Common_rust_": {
+        "color_count": 1192,
+        "color_sha256": "87ad515b9d14d7aec66286f0393b48cb705a3ace9734c2f6263230573e47b5a2",
+        "joined": 1192,
+        "segmented_count": 1192,
+        "segmented_sha256": "5c2ab0c4e792f961de4cc26f2e0772054982256d4ff32d37dcf27c8482afa1ac",
+        "unmatched_color": 0,
+        "unmatched_segmented": 0
+      },
+      "Corn_(maize)___Northern_Leaf_Blight": {
+        "color_count": 985,
+        "color_sha256": "f69271427f5136e95d5236363ef23feb542fe510a3a2a0dc748d1ef42c70f37d",
+        "joined": 985,
+        "segmented_count": 985,
+        "segmented_sha256": "37ff2267e00786cec7441f76fa07ce5009d418b6e223c55c7cd6525ba4d9b90d",
+        "unmatched_color": 0,
+        "unmatched_segmented": 0
+      },
+      "Corn_(maize)___healthy": {
+        "color_count": 1162,
+        "color_sha256": "64040abe9c9f6982d3eb6e5334b65e17febf5a6a39fcc6b90fb322a0242c18b9",
+        "joined": 1162,
+        "segmented_count": 1162,
+        "segmented_sha256": "73668c78bae8d6d34c2375957a71312efabf5799190930743066f9368684ae09",
+        "unmatched_color": 0,
+        "unmatched_segmented": 0
+      },
+      "Grape___Black_rot": {
+        "color_count": 1180,
+        "color_sha256": "261e4fee6bd5d1af0d556e51e34ffd0f0dbc83222b895d1094aad821847955a5",
+        "joined": 1180,
+        "segmented_count": 1180,
+        "segmented_sha256": "65847e0f1981dfbbc50e07b3f9d2df6f62ee62bd2f028819eabe78426230b1f7",
+        "unmatched_color": 0,
+        "unmatched_segmented": 0
+      },
+      "Grape___Esca_(Black_Measles)": {
+        "color_count": 1383,
+        "color_sha256": "34d32200479984c1f96014e56f82e6aa501388a4ab751dc47b8c5595faec6aed",
+        "joined": 1383,
+        "segmented_count": 1384,
+        "segmented_sha256": "2fee4bc356d220253355ad2db8398854613778127057ba0758972d72da0eade1",
+        "unmatched_color": 0,
+        "unmatched_segmented": 1
+      },
+      "Grape___Leaf_blight_(Isariopsis_Leaf_Spot)": {
+        "color_count": 1076,
+        "color_sha256": "0dfe8ef74a2269b52f4c74b5e6a590876ab12b19e90eed46485a6f256f3bf29c",
+        "joined": 1076,
+        "segmented_count": 1076,
+        "segmented_sha256": "0690b44a7cca6a881e6d4c40cc7e773c2c923e7e7aef3d87dd2ae0af22ed333b",
+        "unmatched_color": 0,
+        "unmatched_segmented": 0
+      },
+      "Grape___healthy": {
+        "color_count": 423,
+        "color_sha256": "3bfd30be71729fb036915cb4e39635bf171ecc8f15895fad496e3475cd3668d3",
+        "joined": 423,
+        "segmented_count": 423,
+        "segmented_sha256": "6e71557bc55deba3e7b1eee43d13dbcb33c4c0760f0c2c8aef398829c4e5e64e",
+        "unmatched_color": 0,
+        "unmatched_segmented": 0
+      },
+      "Orange___Haunglongbing_(Citrus_greening)": {
+        "color_count": 5507,
+        "color_sha256": "56f9b8acea3525315e623ed424fac3b48759d044fbdc50cff15414af105acf35",
+        "joined": 5507,
+        "segmented_count": 5507,
+        "segmented_sha256": "895218d618d8f675dc89842ca2cd2c84d04f3372a585f77e821a7d3923227546",
+        "unmatched_color": 0,
+        "unmatched_segmented": 0
+      },
+      "Peach___Bacterial_spot": {
+        "color_count": 2297,
+        "color_sha256": "70de5925fa84838d3e59d54f8545b35ed1624597255096fb023b03bc661f18b9",
+        "joined": 2297,
+        "segmented_count": 2297,
+        "segmented_sha256": "151a2787fc24ee9a50b6d3200fa3c113307f4d23ba972cb4d427b4663e0c686e",
+        "unmatched_color": 0,
+        "unmatched_segmented": 0
+      },
+      "Peach___healthy": {
+        "color_count": 360,
+        "color_sha256": "4d13e596953409f00f13ebc275f294a2e29088805355dccea795962747010e53",
+        "joined": 360,
+        "segmented_count": 360,
+        "segmented_sha256": "05954960c47db3bf3fcb4dff7c44b40d2ddadb84cca580d084f13cfbf2cc57fe",
+        "unmatched_color": 0,
+        "unmatched_segmented": 0
+      },
+      "Pepper,_bell___Bacterial_spot": {
+        "color_count": 997,
+        "color_sha256": "2db946b466105c4648bcf346604224cc744ebcd9a2779678476f1c1b22c9befd",
+        "joined": 997,
+        "segmented_count": 997,
+        "segmented_sha256": "1e99abf422a2c5b9316018f9e34309ea21c03b8769dc8487d6e61b71aae45c8b",
+        "unmatched_color": 0,
+        "unmatched_segmented": 0
+      },
+      "Pepper,_bell___healthy": {
+        "color_count": 1478,
+        "color_sha256": "6c70cad18e063f5b2b4c12e30a60f4c102ebe63a581e0771a0ec21b5f376eb37",
+        "joined": 1478,
+        "segmented_count": 1478,
+        "segmented_sha256": "2e69cda777510c3d5c9b099c4fde891625dd7aa486c8cfa9a27bbe65d16512ee",
+        "unmatched_color": 0,
+        "unmatched_segmented": 0
+      },
+      "Potato___Early_blight": {
+        "color_count": 1000,
+        "color_sha256": "759641f8f265598b5bd0e90b61d27e8285af67594add80cbd28191b7a9257cb3",
+        "joined": 1000,
+        "segmented_count": 1000,
+        "segmented_sha256": "d480ed1c5db60dcb2f8d5bcea695ff2000b29c7a95d40a32ca4a79ef2ebf5a2b",
+        "unmatched_color": 0,
+        "unmatched_segmented": 0
+      },
+      "Potato___Late_blight": {
+        "color_count": 1000,
+        "color_sha256": "905dd6e1a168a353211a18f153c7554bf82f08ea0a313ecf5ceeef3fcfaf8f10",
+        "joined": 1000,
+        "segmented_count": 1000,
+        "segmented_sha256": "f36b06ae2f6d011653cc832d962bcd94b8b129486ba771592e59d3ba5f62c1ca",
+        "unmatched_color": 0,
+        "unmatched_segmented": 0
+      },
+      "Potato___healthy": {
+        "color_count": 152,
+        "color_sha256": "f5342957e9d614bf7f3b724c42e4ea403b15480dfd32755dd70c7e9247a0cb2c",
+        "joined": 152,
+        "segmented_count": 152,
+        "segmented_sha256": "b1e9ada40edce6f2a941b218cd1182c3d831f6cc4dac5f41b0510cc91b76b9a1",
+        "unmatched_color": 0,
+        "unmatched_segmented": 0
+      },
+      "Raspberry___healthy": {
+        "color_count": 371,
+        "color_sha256": "6d91a9317e48e126706d95ff1d4e00a2f810d8412eae9f514f37ee6865e138cc",
+        "joined": 371,
+        "segmented_count": 371,
+        "segmented_sha256": "7ce5cdcf56a26300c47e72ea632b31c087f05e3ca9651d86bacd8257ccd52d53",
+        "unmatched_color": 0,
+        "unmatched_segmented": 0
+      },
+      "Soybean___healthy": {
+        "color_count": 5090,
+        "color_sha256": "1883623ae766dd6cfd94c030ad7b1e0f1fdb68c852afe22aa9bcd6eda713ca8e",
+        "joined": 5090,
+        "segmented_count": 5090,
+        "segmented_sha256": "5e49183bc5cec49619fa8aec4ef0586e9a49918dfbf82bec45454366f8c4df71",
+        "unmatched_color": 0,
+        "unmatched_segmented": 0
+      },
+      "Squash___Powdery_mildew": {
+        "color_count": 1835,
+        "color_sha256": "7d850f18cd0631f66a7765f337ef577ea08b11d5547f25a5c8e7baae37961ed0",
+        "joined": 1835,
+        "segmented_count": 1835,
+        "segmented_sha256": "9cc1c8529d5060842b3eb22829477ce8fa66c19eff0a74cfca2ef445aeab98f4",
+        "unmatched_color": 0,
+        "unmatched_segmented": 0
+      },
+      "Strawberry___Leaf_scorch": {
+        "color_count": 1109,
+        "color_sha256": "4a40746fe0a6f2db8e8fc3625811a51cada6d39c5ff249ab2661be2dc9083d78",
+        "joined": 1109,
+        "segmented_count": 1109,
+        "segmented_sha256": "233d71d5c95a059f2167b6362a7fe140ad14f7a85b86f1552c517fa6b9a0c29b",
+        "unmatched_color": 0,
+        "unmatched_segmented": 0
+      },
+      "Strawberry___healthy": {
+        "color_count": 456,
+        "color_sha256": "c1eb98e23ebd903327462f666a5befe5d04678c447d150931704ba1bdc505836",
+        "joined": 456,
+        "segmented_count": 456,
+        "segmented_sha256": "668d3960fa5e648a8274d35ccf3d0a8e9c94cb7fb6b6515118c0d96857fa0bae",
+        "unmatched_color": 0,
+        "unmatched_segmented": 0
+      },
+      "Tomato___Bacterial_spot": {
+        "color_count": 2127,
+        "color_sha256": "082c3504b8d53b06e4e4ee62158675abf4add6ca64712ab8c68f435946c77d00",
+        "joined": 2127,
+        "segmented_count": 2127,
+        "segmented_sha256": "70df2f6e612d95f62ecbf270cc87b4df4560c7d217f0b2cc80cdb2ed5f564375",
+        "unmatched_color": 0,
+        "unmatched_segmented": 0
+      },
+      "Tomato___Early_blight": {
+        "color_count": 1000,
+        "color_sha256": "a4fcc892e31cbfe915425d47c5f6ff0fba57a5ac63ade5db1c31a8eb89ea6d8e",
+        "joined": 1000,
+        "segmented_count": 1000,
+        "segmented_sha256": "49f550dbf909d1190b876f0efdffd8157033ebc5db6c7bb7e7b41cd3d6fd319f",
+        "unmatched_color": 0,
+        "unmatched_segmented": 0
+      },
+      "Tomato___Late_blight": {
+        "color_count": 1909,
+        "color_sha256": "e80cc0dbd3f3e035d9783f8d6f814fc2db40db557a63559dfebdc45c5b7ddb06",
+        "joined": 1909,
+        "segmented_count": 1909,
+        "segmented_sha256": "ee020491114a539b7f370be0143e703f9f70cd80a46d1efe027ecd79395bd0e8",
+        "unmatched_color": 0,
+        "unmatched_segmented": 0
+      },
+      "Tomato___Leaf_Mold": {
+        "color_count": 952,
+        "color_sha256": "827933b615f45b8baae563143a9f01ad617212a990bf18639a854298e9512759",
+        "joined": 952,
+        "segmented_count": 952,
+        "segmented_sha256": "0911155d8c4b68cc67c56707637a322f4d750a7bfb91e54f7039eea6fa792aa4",
+        "unmatched_color": 0,
+        "unmatched_segmented": 0
+      },
+      "Tomato___Septoria_leaf_spot": {
+        "color_count": 1771,
+        "color_sha256": "39958536b13d0fb6f026e01c3671d00305bf2673144fa2f616aaaa794081bbea",
+        "joined": 1771,
+        "segmented_count": 1771,
+        "segmented_sha256": "e7b51f95ea74a29d3a0b0227ba8442def033df5a75c41fa3b53fd6e0d087ec2e",
+        "unmatched_color": 0,
+        "unmatched_segmented": 0
+      },
+      "Tomato___Spider_mites Two-spotted_spider_mite": {
+        "color_count": 1676,
+        "color_sha256": "522ce7d7e9d992917b0b4d40ee52757dd0d5a807f0f67feb0c5b750bcad529f1",
+        "joined": 1676,
+        "segmented_count": 1676,
+        "segmented_sha256": "469e1bc1b016df6e80e5cb07a9753560125cbf76a5e09204d9adf2025aabbad8",
+        "unmatched_color": 0,
+        "unmatched_segmented": 0
+      },
+      "Tomato___Target_Spot": {
+        "color_count": 1404,
+        "color_sha256": "d46f71967d6242cb2ce62e90a1df5caf4ca4ed1fab5a19d90e5c04eb180d8ba9",
+        "joined": 1404,
+        "segmented_count": 1404,
+        "segmented_sha256": "a6bc5e33344f59f1c8c8ea0ef5a3ca2aa7d0450f212f69c27c48b2fdbb895cb2",
+        "unmatched_color": 0,
+        "unmatched_segmented": 0
+      },
+      "Tomato___Tomato_Yellow_Leaf_Curl_Virus": {
+        "color_count": 5357,
+        "color_sha256": "4dcee7a010cf2ec4a26759b2ab0308b6ab75c2fbbd98d706ced0d83b59bb2b0d",
+        "joined": 5357,
+        "segmented_count": 5357,
+        "segmented_sha256": "63ce31f56b2b2f958a8d2e175b6fe2ebf2e4d3c5f98f92788ce477101007d79d",
+        "unmatched_color": 0,
+        "unmatched_segmented": 0
+      },
+      "Tomato___Tomato_mosaic_virus": {
+        "color_count": 373,
+        "color_sha256": "9b4b9dc19269a67ddf72d0c04998efb863b2b15b39503d8c721767b7bb45f0b6",
+        "joined": 373,
+        "segmented_count": 373,
+        "segmented_sha256": "3c7865683c6f1d06a6f9d9babe93a18f34b0947e001f3e4bada2d8c4e8bc334d",
+        "unmatched_color": 0,
+        "unmatched_segmented": 0
+      },
+      "Tomato___healthy": {
+        "color_count": 1591,
+        "color_sha256": "4f7ec984e66f4ceca667bcc596671d63fca367b859c64a47a3465ba185f85bd7",
+        "joined": 1591,
+        "segmented_count": 1591,
+        "segmented_sha256": "b073e29fdf697fb2a2cdd18b8a5158e3825628776a400b83a8d4f1677e375f76",
+        "unmatched_color": 0,
+        "unmatched_segmented": 0
+      }
+    },
+    "repo": "https://github.com/spMohanty/PlantVillage-Dataset.git",
+    "segmented_only": [
+      "Grape___Esca_(Black_Measles)/7e1fd9b9-1fd9-4f98-93f5-8cf9ebc60dd9___FAM_B.Msls 4430"
+    ],
+    "totals": {
+      "color": 54305,
+      "segmented": 54306
+    },
+    "variants": [
+      "color",
+      "segmented"
+    ]
+  },
+  "problems": []
+}

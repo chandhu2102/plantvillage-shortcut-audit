@@ -93,6 +93,30 @@ PLANTDOC_CLASSES: Final[tuple[str, ...]] = (
 #: ``<uuid>___RS_HL 1864.JPG`` -> ``<uuid>___RS_HL 1864_final_masked.jpg``.
 SEGMENTED_SUFFIX: Final[str] = "_final_masked"
 
-#: Expected file counts, used by the fetch script to flag an incomplete download.
-EXPECTED_PLANTVILLAGE_IMAGES: Final[int] = 54_306
-EXPECTED_PLANTDOC_IMAGES: Final[int] = 2_578  # repository count; the paper claims 2,598
+# ---------------------------------------------------------------- known quirks
+#
+# Found while verifying the download, all confirmed against the repositories.
+# They are recorded here rather than patched over, because each one changes a
+# count that ends up in a results table.
+
+#: The two variants are not consistently named. Every file in this class lacks
+#: the ``<uuid>___`` prefix on the color side while carrying it on the segmented
+#: side, so a whole-stem join fails for all 1,192 of its images. The join falls
+#: back to the post-``___`` source-photo suffix, which resolves it.
+CLASS_WITH_PREFIXLESS_COLOR_FILES: Final[str] = "Corn_(maize)___Common_rust_"
+
+#: One segmented image has no color counterpart, which is why the two variants
+#: differ by exactly one file. It is excluded from the index.
+SEGMENTED_ONLY_ORPHAN: Final[str] = (
+    "Grape___Esca_(Black_Measles)/7e1fd9b9-1fd9-4f98-93f5-8cf9ebc60dd9___FAM_B.Msls 4430"
+)
+
+#: Counts as they exist in the repositories.
+EXPECTED_PLANTVILLAGE_COLOR_IMAGES: Final[int] = 54_305  # the canonical 54,306 minus the orphan
+EXPECTED_PLANTVILLAGE_SEGMENTED_IMAGES: Final[int] = 54_306
+#: Repository count. The paper claims 2,598. Six of these share a filename with
+#: another file up to case, so a case-insensitive filesystem (macOS APFS by
+#: default) silently keeps only one of each pair unless they are recovered; see
+#: ``scripts/fetch_data.py``.
+EXPECTED_PLANTDOC_IMAGES: Final[int] = 2_578
+N_PLANTDOC_CASE_COLLISIONS: Final[int] = 6
