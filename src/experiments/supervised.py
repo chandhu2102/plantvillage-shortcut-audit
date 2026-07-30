@@ -14,7 +14,7 @@ per-seed and aggregated metrics plus the split artifact the leakage test reads.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
+from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -285,7 +285,7 @@ def _summarise(
     confusion(predictions["y_true"], predictions["y_pred"], labels).to_csv(
         out_dir / "confusion.csv"
     )
-    pd.DataFrame([r.__dict__ for r in seed_runs]).to_csv(out_dir / "per_seed.csv", index=False)
+    pd.DataFrame([asdict(r) for r in seed_runs]).to_csv(out_dir / "per_seed.csv", index=False)
 
     summary: dict[str, Any] = {
         "name": config.name,

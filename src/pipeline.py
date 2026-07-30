@@ -317,7 +317,7 @@ def subsample_by_group(
 
     keep: set[str] = set()
     for _, rows in frame.groupby("label"):
-        group_ids = rows["group_id"].unique()
+        group_ids = np.asarray(rows["group_id"].unique(), dtype=object)
         rng.shuffle(group_ids)
         take = max(1, round(len(group_ids) * fraction))
         keep.update(group_ids[:take])
