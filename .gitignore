@@ -1,0 +1,29 @@
+# ---- image data: never committed ----
+data/**
+!data/MANIFEST.json
+!data/.gitkeep
+
+# ---- derived artifacts ----
+*.pt
+*.pth
+*.npy
+*.parquet
+cache/
+runs/
+
+# results: keep metrics + figures, drop bulky intermediates
+results/**/*.pkl
+results/**/embeddings/
+
+# ---- python ----
+.venv/
+__pycache__/
+*.py[cod]
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+*.egg-info/
+uv.lock
+
+# ---- os ----
+.DS_Store

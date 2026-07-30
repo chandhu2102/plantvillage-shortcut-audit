@@ -1,0 +1,196 @@
+# PlantDoc -> PlantVillage label alignment.
+#
+# Direction is PlantDoc -> PlantVillage because PlantVillage's label space is the
+# finer one (it names the causal agent); PlantDoc's directory names are looser.
+# The mapping is injective: no two PlantDoc classes share a PlantVillage target.
+#
+# `confidence` is load-bearing, not decoration:
+#   confident   - the two labels denote the same crop/disease pair.
+#   approximate - the mapping is an assumption forced by a coarser PlantDoc name.
+#                 Every table that uses these classes must flag them, and the
+#                 SHARED-24 sensitivity analysis drops them entirely.
+#   excluded    - a valid mapping that is unusable for evaluation.
+#
+# Derived label spaces (computed in src/data/labels.py, never hardcoded twice):
+#   SHARED-27 = confident + approximate   (headline)
+#   SHARED-24 = confident only            (sensitivity check)
+
+version: 1
+
+mappings:
+  # ---------------- Apple ----------------
+  - plantdoc: "Apple Scab Leaf"
+    plantvillage: "Apple___Apple_scab"
+    confidence: confident
+    note: ""
+  - plantdoc: "Apple leaf"
+    plantvillage: "Apple___healthy"
+    confidence: confident
+    note: "Unqualified 'Apple leaf' is PlantDoc's healthy-apple class."
+  - plantdoc: "Apple rust leaf"
+    plantvillage: "Apple___Cedar_apple_rust"
+    confidence: confident
+    note: >-
+      Naming mismatch only: PlantDoc omits the alternate host. Cedar apple rust
+      (Gymnosporangium juniperi-virginianae) is the rust of apple foliage that
+      PlantVillage catalogues, so the disease is the same.
+
+  # ---------------- Bell pepper ----------------
+  - plantdoc: "Bell_pepper leaf"
+    plantvillage: "Pepper,_bell___healthy"
+    confidence: confident
+    note: ""
+  - plantdoc: "Bell_pepper leaf spot"
+    plantvillage: "Pepper,_bell___Bacterial_spot"
+    confidence: approximate
+    note: >-
+      PlantDoc names a symptom, not an agent. Pepper leaf spot is caused by
+      Xanthomonas (bacterial) or by Cercospora (fungal); PlantVillage offers only
+      the bacterial class, so the mapping is forced. Any Cercospora images in
+      PlantDoc are silently relabelled as bacterial spot.
+
+  # ---------------- Blueberry ----------------
+  - plantdoc: "Blueberry leaf"
+    plantvillage: "Blueberry___healthy"
+    confidence: confident
+    note: ""
+
+  # ---------------- Cherry ----------------
+  - plantdoc: "Cherry leaf"
+    plantvillage: "Cherry_(including_sour)___healthy"
+    confidence: confident
+    note: ""
+
+  # ---------------- Corn ----------------
+  - plantdoc: "Corn Gray leaf spot"
+    plantvillage: "Corn_(maize)___Cercospora_leaf_spot Gray_leaf_spot"
+    confidence: confident
+    note: ""
+  - plantdoc: "Corn leaf blight"
+    plantvillage: "Corn_(maize)___Northern_Leaf_Blight"
+    confidence: approximate
+    note: >-
+      PlantDoc's 'leaf blight' is generic. PlantVillage carries only Northern
+      Leaf Blight (Exserohilum turcicum), so Southern corn leaf blight
+      (Bipolaris maydis) images in PlantDoc would be mislabelled by this map.
+  - plantdoc: "Corn rust leaf"
+    plantvillage: "Corn_(maize)___Common_rust_"
+    confidence: confident
+    note: ""
+
+  # ---------------- Grape ----------------
+  - plantdoc: "grape leaf"
+    plantvillage: "Grape___healthy"
+    confidence: confident
+    note: ""
+  - plantdoc: "grape leaf black rot"
+    plantvillage: "Grape___Black_rot"
+    confidence: confident
+    note: ""
+
+  # ---------------- Peach ----------------
+  - plantdoc: "Peach leaf"
+    plantvillage: "Peach___healthy"
+    confidence: confident
+    note: ""
+
+  # ---------------- Potato ----------------
+  - plantdoc: "Potato leaf early blight"
+    plantvillage: "Potato___Early_blight"
+    confidence: confident
+    note: ""
+  - plantdoc: "Potato leaf late blight"
+    plantvillage: "Potato___Late_blight"
+    confidence: confident
+    note: ""
+
+  # ---------------- Raspberry ----------------
+  - plantdoc: "Raspberry leaf"
+    plantvillage: "Raspberry___healthy"
+    confidence: confident
+    note: ""
+
+  # ---------------- Soybean ----------------
+  - plantdoc: "Soyabean leaf"
+    plantvillage: "Soybean___healthy"
+    confidence: confident
+    note: "PlantDoc spells it 'Soyabean'."
+
+  # ---------------- Squash ----------------
+  - plantdoc: "Squash Powdery mildew leaf"
+    plantvillage: "Squash___Powdery_mildew"
+    confidence: confident
+    note: ""
+
+  # ---------------- Strawberry ----------------
+  - plantdoc: "Strawberry leaf"
+    plantvillage: "Strawberry___healthy"
+    confidence: approximate
+    note: >-
+      PlantDoc has a single unqualified strawberry class, treated here as healthy.
+      PlantVillage splits strawberry into healthy and leaf scorch (Diplocarpon
+      earlianum). Any scorched leaves inside PlantDoc's class are counted as
+      healthy, which inflates false negatives for leaf scorch.
+
+  # ---------------- Tomato ----------------
+  - plantdoc: "Tomato leaf"
+    plantvillage: "Tomato___healthy"
+    confidence: confident
+    note: ""
+  - plantdoc: "Tomato Early blight leaf"
+    plantvillage: "Tomato___Early_blight"
+    confidence: confident
+    note: ""
+  - plantdoc: "Tomato leaf late blight"
+    plantvillage: "Tomato___Late_blight"
+    confidence: confident
+    note: ""
+  - plantdoc: "Tomato leaf bacterial spot"
+    plantvillage: "Tomato___Bacterial_spot"
+    confidence: confident
+    note: ""
+  - plantdoc: "Tomato Septoria leaf spot"
+    plantvillage: "Tomato___Septoria_leaf_spot"
+    confidence: confident
+    note: ""
+  - plantdoc: "Tomato mold leaf"
+    plantvillage: "Tomato___Leaf_Mold"
+    confidence: confident
+    note: ""
+  - plantdoc: "Tomato leaf mosaic virus"
+    plantvillage: "Tomato___Tomato_mosaic_virus"
+    confidence: confident
+    note: ""
+  - plantdoc: "Tomato leaf yellow virus"
+    plantvillage: "Tomato___Tomato_Yellow_Leaf_Curl_Virus"
+    confidence: confident
+    note: ""
+  - plantdoc: "Tomato two spotted spider mites leaf"
+    plantvillage: "Tomato___Spider_mites Two-spotted_spider_mite"
+    confidence: excluded
+    note: >-
+      Mapping is correct, the class is not usable: 2 images in the entire
+      PlantDoc repository (both in train, none in test). Excluded from all
+      headline metrics; predictions on the 2 images are reported in an appendix.
+
+# PlantVillage classes with no PlantDoc counterpart. Listed explicitly so that
+# tests/test_label_mapping.py can assert this set exactly rather than recompute
+# it from the same source it is meant to check.
+plantvillage_unmapped:
+  - "Apple___Black_rot"
+  - "Cherry_(including_sour)___Powdery_mildew"
+  - "Corn_(maize)___healthy"
+  - "Grape___Esca_(Black_Measles)"
+  - "Grape___Leaf_blight_(Isariopsis_Leaf_Spot)"
+  - "Orange___Haunglongbing_(Citrus_greening)"
+  - "Peach___Bacterial_spot"
+  - "Potato___healthy"
+  - "Strawberry___Leaf_scorch"
+  - "Tomato___Target_Spot"
+
+# Consequences of the unmapped set, recorded here so they reach the README:
+#  - PlantDoc has no healthy-corn and no healthy-potato class while carrying
+#    diseased classes for both crops. A PlantDoc-restricted evaluation therefore
+#    cannot test healthy-vs-diseased discrimination for corn or potato.
+#  - Orange/Huanglongbing is PlantVillage's largest class (~5.5k images) and has
+#    no field counterpart at all.
