@@ -22,7 +22,7 @@ from src.dedup.audit import (
     score_pair_codes,
     select_thresholds,
 )
-from src.dedup.hashing import MAX_EXACT_THRESHOLD, candidate_pairs, hamming
+from src.dedup.hashing import HASH_BYTES, MAX_EXACT_THRESHOLD, candidate_pairs, hamming
 from src.dedup.pairs import MAX_PAIRS, TooManyPairsError, encode, to_string_pairs
 from src.dedup.similarity import cosine_pairs, similarity_quantiles
 
@@ -34,10 +34,22 @@ def _as_string_pairs(codes: np.ndarray, ids: list[str]) -> set[tuple[str, str]]:
 # --------------------------------------------------------------------- hashing
 
 
+def _hashes(*rows: list[int]) -> np.ndarray:
+    """Build (n, HASH_BYTES) uint8 hashes, zero-padding each row."""
+    array = np.zeros((len(rows), HASH_BYTES), dtype=np.uint8)
+    for i, row in enumerate(rows):
+        array[i, : len(row)] = row
+    return array
+
+
+def _random_hashes(n: int, rng: np.random.Generator) -> np.ndarray:
+    return rng.integers(0, 256, size=(n, HASH_BYTES), dtype=np.uint8)
+
+
 def test_hamming_counts_differing_bits() -> None:
-    a = np.array([0b1011, 0b0], dtype=np.uint64)
-    b = np.array([0b1000, 0b111], dtype=np.uint64)
-    assert hamming(a, b).tolist() == [2, 3]
+    a = _hashes([0b1011, 0b0000_0000], [0b0000_0000])
+    b = _hashes([0b1000, 0b0000_0111], [0b0000_0111])
+    assert hamming(a, b).tolist() == [2 + 3, 3]
 
 
 def _brute_force(ids: list[str], hashes: np.ndarray, threshold: int) -> set[tuple[str, str]]:
@@ -48,18 +60,22 @@ def _brute_force(ids: list[str], hashes: np.ndarray, threshold: int) -> set[tupl
     }
 
 
-@pytest.mark.parametrize("threshold", [0, 2, 4, MAX_EXACT_THRESHOLD])
+@pytest.mark.parametrize("threshold", [0, 2, 8, 16, MAX_EXACT_THRESHOLD])
 def test_banded_lsh_finds_exactly_the_brute_force_pairs(threshold: int) -> None:
     """Banding must be exhaustive, not merely fast.
 
-    Eight 8-bit bands and a threshold of at most 7: by the pigeonhole principle
-    two hashes within that distance agree on at least one whole band, so no true
-    pair can escape bucketing.
+    With ``threshold + 1`` bands, at most ``threshold`` of them can contain a
+    differing bit, so at least one band matches exactly and no true pair can
+    escape bucketing. If this ever regresses the project would silently
+    understate the leakage it exists to measure.
     """
     rng = np.random.default_rng(0)
-    base = rng.integers(0, 2**63, size=40, dtype=np.uint64)
-    # Add perturbed copies so that near-duplicates actually exist.
-    perturbed = base[:20] ^ rng.integers(0, 2**4, size=20, dtype=np.uint64)
+    base = _random_hashes(40, rng)
+    # Perturbed copies, so near-duplicates at a range of distances exist.
+    perturbed = base[:20].copy()
+    for row in range(len(perturbed)):
+        flips = rng.choice(HASH_BYTES, size=2, replace=False)
+        perturbed[row, flips] ^= rng.integers(1, 16, size=2, dtype=np.uint8)
     hashes = np.concatenate([base, perturbed])
     ids = [f"img{i:03d}" for i in range(len(hashes))]
 
@@ -69,13 +85,12 @@ def test_banded_lsh_finds_exactly_the_brute_force_pairs(threshold: int) -> None:
 
 def test_identical_hashes_pair_at_threshold_zero() -> None:
     ids = ["a", "b", "c"]
-    hashes = np.array([7, 7, 99], dtype=np.uint64)
+    hashes = _hashes([7], [7], [99])
     assert _as_string_pairs(candidate_pairs(3, hashes, 0), ids) == {("a", "b")}
 
 
 def test_pair_codes_are_unique_and_sorted() -> None:
-    hashes = np.array([1, 1, 1], dtype=np.uint64)
-    codes = candidate_pairs(3, hashes, 0)
+    codes = candidate_pairs(3, _hashes([1], [1], [1]), 0)
     assert len(codes) == 3
     assert list(codes) == sorted(set(codes.tolist()))
 
@@ -83,12 +98,17 @@ def test_pair_codes_are_unique_and_sorted() -> None:
 def test_threshold_above_banding_guarantee_is_rejected() -> None:
     """Silently missing pairs above the guarantee would understate leakage."""
     with pytest.raises(ValueError, match="band decomposition"):
-        candidate_pairs(1, np.array([1], dtype=np.uint64), MAX_EXACT_THRESHOLD + 1)
+        candidate_pairs(1, _hashes([1]), MAX_EXACT_THRESHOLD + 1)
 
 
 def test_hash_and_id_length_must_match() -> None:
     with pytest.raises(ValueError, match="ids but"):
-        candidate_pairs(2, np.array([1], dtype=np.uint64), 0)
+        candidate_pairs(2, _hashes([1]), 0)
+
+
+def test_wrong_hash_shape_is_rejected() -> None:
+    with pytest.raises(ValueError, match="expected"):
+        candidate_pairs(3, np.zeros((3, 8), dtype=np.uint8), 0)
 
 
 # ------------------------------------------------------------------- encoding
@@ -241,10 +261,10 @@ def test_threshold_selection_prefers_the_grid_point_that_matches_the_leaf_map() 
     )
     # a,b identical; c,d identical. The two leaves sit at cosine 0.8 from each
     # other, so a loose cosine cut of 0.5 would wrongly merge all four.
-    hashes = np.array([0b0, 0b0, 0xFFFF_FFFF_FFFF_FFFF, 0xFFFF_FFFF_FFFF_FFFF], dtype=np.uint64)
+    hashes = _hashes([0], [0], [0xFF] * HASH_BYTES, [0xFF] * HASH_BYTES)
     vectors = _unit([[1, 0], [1, 0], [0.8, 0.6], [0.8, 0.6]])
 
-    choice = select_thresholds(index, hashes, vectors, hamming_grid=(0, 7), cosine_grid=(0.5, 0.99))
+    choice = select_thresholds(index, hashes, vectors, hamming_grid=(0, 8), cosine_grid=(0.5, 0.99))
     assert choice.validation_score.f1 == 1.0
     assert choice.cosine == 0.99
     assert len(choice.grid) == 4
@@ -263,10 +283,10 @@ def test_threshold_selection_breaks_ties_towards_recall() -> None:
             "label": ["x"] * 4,
         }
     )
-    hashes = np.array([0b0, 0b0, 0xFFFF_FFFF_FFFF_FFFF, 0xFFFF_FFFF_FFFF_FFFF], dtype=np.uint64)
+    hashes = _hashes([0], [0], [0xFF] * HASH_BYTES, [0xFF] * HASH_BYTES)
     vectors = _unit([[1, 0], [1, 0], [0, 1], [0, 1]])  # leaves orthogonal: both cuts score 1.0
 
-    choice = select_thresholds(index, hashes, vectors, hamming_grid=(0, 7), cosine_grid=(0.5, 0.99))
+    choice = select_thresholds(index, hashes, vectors, hamming_grid=(0, 8), cosine_grid=(0.5, 0.99))
     assert choice.validation_score.f1 == 1.0
     assert choice.cosine == 0.5
 
@@ -274,12 +294,12 @@ def test_threshold_selection_breaks_ties_towards_recall() -> None:
 def test_threshold_selection_requires_leaf_map_coverage() -> None:
     index = pd.DataFrame({"image_id": ["a", "b"], "leaf_id": [None, None], "label": ["x", "x"]})
     with pytest.raises(ValueError, match="cannot select thresholds"):
-        select_thresholds(index, np.array([1, 2], dtype=np.uint64), _unit([[1, 0], [0, 1]]))
+        select_thresholds(index, _hashes([1], [2]), _unit([[1, 0], [0, 1]]))
 
 
 def test_duplicate_pairs_reports_what_each_detector_contributed() -> None:
     ids = ["a", "b", "c"]
-    hashes = np.array([0, 0, 0xFFFF], dtype=np.uint64)  # a~b by hash
+    hashes = _hashes([0], [0], [0xFF] * HASH_BYTES)  # a~b by hash
     vectors = _unit([[1, 0], [0, 1], [0, 1]])  # b~c by embedding
 
     pairs, breakdown = duplicate_pairs(ids, hashes, vectors, hamming=0, cosine=0.99)

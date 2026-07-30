@@ -28,7 +28,9 @@ from src.dedup.hashing import MAX_EXACT_THRESHOLD, candidate_pairs
 from src.dedup.pairs import TooManyPairsError, encode, to_string_pairs, union
 from src.dedup.similarity import cosine_pairs
 
-DEFAULT_HAMMING_GRID: tuple[int, ...] = (0, 2, 4, 6, 7)
+#: Distances over 256 bits, so these are far tighter than the same numbers
+#: would be on a 64-bit hash. 16/256 is about 6% of bits differing.
+DEFAULT_HAMMING_GRID: tuple[int, ...] = (0, 4, 8, 12, 16)
 DEFAULT_COSINE_GRID: tuple[float, ...] = (0.90, 0.93, 0.95, 0.97, 0.98, 0.99)
 
 

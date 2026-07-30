@@ -29,11 +29,12 @@ evaluate:
 
 dedup:
   # Grids searched on validation only, scored against leaf-map.json.
-  hamming_grid: [0, 2, 4, 6, 7]
+  # Distances over a 256-bit perceptual hash.
+  hamming_grid: [0, 4, 8, 12, 16]
   cosine_grid: [0.90, 0.93, 0.95, 0.97, 0.98, 0.99]
   # Used only where no leaf map exists to fit against (PlantDoc). Transferred
   # from the PlantVillage fit, and reported as a transfer rather than a fit.
-  fallback_hamming: 4
+  fallback_hamming: 8
   fallback_cosine: 0.97
 
 masking:

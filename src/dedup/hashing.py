@@ -1,12 +1,23 @@
 """Perceptual hashing and near-duplicate candidate generation.
 
-A 64-bit pHash catches the duplicates that are literally the same photograph
+A perceptual hash catches the duplicates that are literally the same photograph
 re-saved, rotated, or lightly re-cropped — which is most of what PlantVillage
 contains, since the same leaf was photographed repeatedly. Embedding similarity
 (``src.dedup.similarity``) catches the rest.
 
-Comparing 54,306 hashes pairwise is 1.5 billion comparisons, so candidates come
-from banded LSH first and only candidates get an exact Hamming distance.
+Two sizing decisions, both forced by scale:
+
+**256-bit hashes, not 64.** Comparing 54,306 hashes pairwise is 1.5 billion
+comparisons, so candidates come from banded LSH. With 64-bit hashes the bands
+are only 8 bits wide, every band value collides with roughly 200 images by
+chance alone, and the *candidate* set reaches 60 million before a single true
+duplicate is confirmed. A 16x16 DCT hash gives 256 bits, so bands stay wide
+enough that a collision means something.
+
+**Bands sized to the threshold.** To guarantee that no true pair is missed,
+``threshold + 1`` bands suffice: at most ``threshold`` bands can contain a
+differing bit, so at least one band must match exactly. Using more bands than
+that costs candidates for nothing.
 """
 
 from __future__ import annotations
@@ -23,71 +34,74 @@ from PIL import Image
 
 from src.dedup.pairs import check_size, decode, encode
 
-HASH_BITS: Final[int] = 64
-#: 8 bands of 8 bits. By the pigeonhole principle two hashes within Hamming
-#: distance 7 must agree exactly on at least one band, so banding is exact —
-#: not merely probable — for any threshold we would plausibly use.
-N_BANDS: Final[int] = 8
-BAND_BITS: Final[int] = HASH_BITS // N_BANDS
-MAX_EXACT_THRESHOLD: Final[int] = N_BANDS - 1
+#: 16x16 DCT hash. See the module docstring for why not 8x8.
+HASH_SIDE: Final[int] = 16
+HASH_BITS: Final[int] = HASH_SIDE * HASH_SIDE
+HASH_BYTES: Final[int] = HASH_BITS // 8
 
-_POPCOUNT: Final[np.ndarray] = np.array(
-    [bin(i).count("1") for i in range(256)], dtype=np.uint8
-)
+#: Beyond this the bands are a single byte and the banding stops paying for
+#: itself. It is far above any threshold that means "near-duplicate" on a
+#: 256-bit hash.
+MAX_EXACT_THRESHOLD: Final[int] = HASH_BYTES - 1
+
+_POPCOUNT: Final[np.ndarray] = np.array([bin(i).count("1") for i in range(256)], dtype=np.uint8)
 
 
-def phash_image(path: Path | str, hash_size: int = 8) -> np.uint64:
-    """64-bit perceptual hash of one image."""
+def phash_image(path: Path | str) -> np.ndarray:
+    """Perceptual hash of one image, as ``(HASH_BYTES,)`` uint8."""
     with Image.open(path) as img:
-        digest = imagehash.phash(img.convert("RGB"), hash_size=hash_size)
-    bits = digest.hash.flatten()
-    return np.uint64(int("".join("1" if b else "0" for b in bits), 2))
+        digest = imagehash.phash(img.convert("RGB"), hash_size=HASH_SIDE)
+    return np.packbits(digest.hash.flatten())
 
 
 def phash_many(paths: Sequence[Path | str], workers: int = 6) -> np.ndarray:
-    """Hash a list of images, returning a ``(n,)`` uint64 array in input order.
+    """Hash a list of images, returning ``(n, HASH_BYTES)`` uint8 in input order.
 
     Decoding 54k JPEGs is the bottleneck and it parallelises perfectly, so this
     fans out across processes. ``imap`` rather than ``imap_unordered``: the
     result has to stay aligned with the index.
     """
     if not paths:
-        return np.array([], dtype=np.uint64)
+        return np.empty((0, HASH_BYTES), dtype=np.uint8)
     if workers <= 1:
-        return np.fromiter((phash_image(p) for p in paths), dtype=np.uint64, count=len(paths))
+        return np.stack([phash_image(p) for p in paths])
 
     with Pool(processes=workers) as pool:
-        hashed = pool.imap(phash_image, [str(p) for p in paths], chunksize=64)
-        return np.fromiter(hashed, dtype=np.uint64, count=len(paths))
+        return np.stack(list(pool.imap(phash_image, [str(p) for p in paths], chunksize=64)))
 
 
 def hamming(a: np.ndarray, b: np.ndarray) -> np.ndarray:
-    """Element-wise Hamming distance between two uint64 arrays."""
-    xor = np.bitwise_xor(a.astype(np.uint64), b.astype(np.uint64))
-    as_bytes = xor.view(np.uint8).reshape(*xor.shape, 8)
-    return _POPCOUNT[as_bytes].sum(axis=-1).astype(np.int16)
+    """Row-wise Hamming distance between two ``(n, HASH_BYTES)`` uint8 arrays."""
+    distances: np.ndarray = _POPCOUNT[np.bitwise_xor(a, b)].sum(axis=-1).astype(np.int32)
+    return distances
+
+
+def band_count(threshold: int) -> int:
+    """Bands needed to guarantee every true pair becomes a candidate."""
+    return max(1, threshold + 1)
 
 
 def candidate_pairs(n_images: int, hashes: np.ndarray, threshold: int) -> np.ndarray:
-    """Encoded pairs whose pHash distance is at most ``threshold``.
+    """Encoded pairs whose perceptual-hash distance is at most ``threshold``.
 
     Banded LSH generates candidates, then every candidate is verified exactly,
-    so the result contains no false positives from the banding.
+    so the result contains no false positives from the banding — and, by the
+    pigeonhole argument in the module docstring, no false negatives either.
 
     Args:
         n_images: number of images, used for the pair encoding.
-        hashes: ``(n,)`` uint64 perceptual hashes.
-        threshold: maximum Hamming distance, at most ``MAX_EXACT_THRESHOLD``.
-            Above that the banding stops being exhaustive and would start
-            missing true pairs without saying so.
+        hashes: ``(n, HASH_BYTES)`` uint8 hashes from :func:`phash_many`.
+        threshold: maximum Hamming distance over 256 bits.
 
     Returns:
         Sorted unique pair codes (see ``src.dedup.pairs``).
 
     Raises:
-        ValueError: if ``threshold`` exceeds what banding can guarantee.
+        ValueError: on a shape mismatch or an out-of-range threshold.
         TooManyPairsError: if the candidate set is implausibly large.
     """
+    if hashes.ndim != 2 or hashes.shape[1] != HASH_BYTES:
+        raise ValueError(f"expected (n, {HASH_BYTES}) uint8 hashes, got {hashes.shape}")
     if n_images != len(hashes):
         raise ValueError(f"{n_images} ids but {len(hashes)} hashes")
     if not 0 <= threshold <= MAX_EXACT_THRESHOLD:
@@ -96,14 +110,18 @@ def candidate_pairs(n_images: int, hashes: np.ndarray, threshold: int) -> np.nda
             "band decomposition no longer guarantees every true pair is a candidate"
         )
 
-    as_int = hashes.astype(np.uint64)
+    n_bands = band_count(threshold)
+    width = HASH_BYTES // n_bands  # trailing bytes fall outside every band, which is safe
+    contiguous = np.ascontiguousarray(hashes)
+
     blocks: list[np.ndarray] = []
     total = 0
-
-    for band in range(N_BANDS):
-        shifted = (as_int >> np.uint64(band * BAND_BITS)) & np.uint64((1 << BAND_BITS) - 1)
-        buckets: dict[int, list[int]] = defaultdict(list)
-        for position, key in enumerate(shifted.tolist()):
+    for band in range(n_bands):
+        start = band * width
+        segment = contiguous[:, start : start + width]
+        buckets: dict[bytes, list[int]] = defaultdict(list)
+        for position, key in enumerate(segment.tobytes()[i : i + width] for i in
+                                       range(0, segment.size, width)):
             buckets[key].append(position)
 
         for members in buckets.values():
@@ -113,11 +131,11 @@ def candidate_pairs(n_images: int, hashes: np.ndarray, threshold: int) -> np.nda
             left, right = np.triu_indices(len(positions), k=1)
             blocks.append(encode(positions[left], positions[right], n_images))
             total += len(left)
-            check_size(total, f"pHash banding at threshold {threshold}")
+            check_size(total, f"perceptual-hash banding at threshold {threshold}")
 
     if not blocks:
         return np.array([], dtype=np.int64)
 
     codes = np.unique(np.concatenate(blocks))
-    left, right = decode(codes, n_images)
-    return codes[hamming(as_int[left], as_int[right]) <= threshold]
+    left_idx, right_idx = decode(codes, n_images)
+    return codes[hamming(contiguous[left_idx], contiguous[right_idx]) <= threshold]

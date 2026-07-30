@@ -30,7 +30,7 @@ from src.data.splits import (
     random_stratified_split,
 )
 from src.dedup.audit import PairScore, ThresholdChoice, duplicate_pairs, select_thresholds
-from src.dedup.hashing import phash_many
+from src.dedup.hashing import HASH_BYTES, phash_many
 from src.features.embeddings import EmbeddingCache, embed_index
 
 REPO_ROOT: Final[Path] = Path(__file__).resolve().parents[1]
@@ -88,7 +88,9 @@ def load_hashes(name: str, index: pd.DataFrame) -> np.ndarray:
     cache = CACHE_DIR / f"phash_{name}.npy"
     if cache.exists():
         hashes: np.ndarray = np.load(cache)
-        if len(hashes) == len(index):
+        # Shape, not just length: an older cache from a different hash size must
+        # be recomputed rather than silently reused.
+        if hashes.shape == (len(index), HASH_BYTES):
             return hashes
     hashes = phash_many(index["path"].astype(str).tolist())
     cache.parent.mkdir(parents=True, exist_ok=True)
