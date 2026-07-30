@@ -1,0 +1,15 @@
+# Experiment 3(c2) — BACKGROUND TEXTURE ONLY, no silhouette.
+#
+# A square crop taken entirely outside the leaf mask. No outline survives, so a
+# score above chance here cannot be explained by species identification and is
+# attributable to the background itself: capture session, backing sheet,
+# lighting.
+
+name: exp3c2_background_patch
+experiment: supervised
+
+dataset: plantvillage
+condition: background_patch
+split: grouped
+restrict_to_common_subset: true
+report_permutation_null: true

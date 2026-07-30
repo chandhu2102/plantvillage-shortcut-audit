@@ -1,0 +1,17 @@
+# End-to-end smoke test. Not a result — a check that the pipeline runs.
+#
+# 4% of PlantVillage, one epoch, one seed. Run this before committing to a full
+# training run.
+
+name: smoke
+experiment: supervised
+
+dataset: plantvillage
+condition: color
+split: grouped
+seeds: [0]
+subsample: 0.04
+
+train:
+  epochs: 1
+  batch_size: 64

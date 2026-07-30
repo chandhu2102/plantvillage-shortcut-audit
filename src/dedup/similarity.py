@@ -13,51 +13,64 @@ from collections.abc import Sequence
 
 import numpy as np
 
+from src.dedup.pairs import check_size, encode
+
 #: Rows per chunk of the similarity matrix. 2,048 x 54,306 float32 is ~440 MB,
 #: which is comfortable and keeps the number of passes small.
 DEFAULT_CHUNK_ROWS = 2_048
 
 
 def cosine_pairs(
-    image_ids: Sequence[str],
+    n_images: int,
     vectors: np.ndarray,
     threshold: float,
     chunk_rows: int = DEFAULT_CHUNK_ROWS,
-) -> list[tuple[str, str]]:
-    """Pairs whose cosine similarity is at least ``threshold``.
+) -> np.ndarray:
+    """Encoded pairs whose cosine similarity is at least ``threshold``.
 
     Args:
-        image_ids: ids aligned with ``vectors``.
+        n_images: number of images, used for the pair encoding.
         vectors: ``(n, d)`` float32, **already L2-normalised**
             (``EmbeddingCache.normalised``), so a dot product is the cosine.
         threshold: minimum cosine similarity, in [-1, 1].
         chunk_rows: rows of the similarity matrix held at once.
 
     Returns:
-        Sorted ``(id_a, id_b)`` pairs with ``id_a < id_b``, each appearing once.
+        Sorted unique pair codes (see ``src.dedup.pairs``).
+
+    Raises:
+        TooManyPairsError: at a threshold loose enough that the "duplicate" set
+            stops being a duplicate set. In this feature space a cut around 0.90
+            can match a large fraction of all leaf images, so the guard fires
+            rather than the machine swapping; the caller records the threshold
+            as rejected.
     """
-    if len(image_ids) != len(vectors):
-        raise ValueError(f"{len(image_ids)} ids but {len(vectors)} vectors")
+    if n_images != len(vectors):
+        raise ValueError(f"{n_images} ids but {len(vectors)} vectors")
     if not -1.0 <= threshold <= 1.0:
         raise ValueError(f"cosine threshold must lie in [-1, 1], got {threshold}")
 
     matrix = np.ascontiguousarray(vectors, dtype=np.float32)
-    n = len(matrix)
-    pairs: list[tuple[str, str]] = []
+    blocks: list[np.ndarray] = []
+    total = 0
 
-    for start in range(0, n, chunk_rows):
-        stop = min(start + chunk_rows, n)
+    for start in range(0, n_images, chunk_rows):
+        stop = min(start + chunk_rows, n_images)
         block = matrix[start:stop] @ matrix.T  # (rows, n)
-        # Keep the upper triangle only: column index must exceed the global row
+        # Upper triangle only: the column index must exceed the global row
         # index, which also drops the self-similarity diagonal.
         rows, cols = np.nonzero(block >= threshold)
-        global_rows = rows + start
+        global_rows = rows.astype(np.int64) + start
         keep = cols > global_rows
-        for a, b in zip(global_rows[keep].tolist(), cols[keep].tolist(), strict=True):
-            left, right = image_ids[a], image_ids[b]
-            pairs.append((left, right) if left < right else (right, left))
+        if not keep.any():
+            continue
+        blocks.append(encode(global_rows[keep], cols[keep].astype(np.int64), n_images))
+        total += int(keep.sum())
+        check_size(total, f"cosine similarity at threshold {threshold}")
 
-    return sorted(set(pairs))
+    if not blocks:
+        return np.array([], dtype=np.int64)
+    return np.unique(np.concatenate(blocks))
 
 
 def similarity_quantiles(

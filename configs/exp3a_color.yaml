@@ -1,0 +1,11 @@
+# Experiment 3(a) — full colour image. The upper bound the ablations are read
+# against. Identical to exp2_grouped except that it is restricted to the images
+# every condition can supply, so all four conditions are scored on one set.
+
+name: exp3a_color
+experiment: supervised
+
+dataset: plantvillage
+condition: color
+split: grouped
+restrict_to_common_subset: true

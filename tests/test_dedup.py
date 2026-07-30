@@ -16,13 +16,20 @@ import pytest
 from src.dedup.audit import (
     agreement_with_leaf_map,
     duplicate_pairs,
+    leaf_map_pair_codes,
     leaf_map_pairs,
     normalise_pair,
-    score_pairs,
+    score_pair_codes,
     select_thresholds,
 )
 from src.dedup.hashing import MAX_EXACT_THRESHOLD, candidate_pairs, hamming
+from src.dedup.pairs import MAX_PAIRS, TooManyPairsError, encode, to_string_pairs
 from src.dedup.similarity import cosine_pairs, similarity_quantiles
+
+
+def _as_string_pairs(codes: np.ndarray, ids: list[str]) -> set[tuple[str, str]]:
+    """Decode pair codes and normalise, so tests read in terms of image ids."""
+    return {normalise_pair(a, b) for a, b in to_string_pairs(codes, ids)}
 
 # --------------------------------------------------------------------- hashing
 
@@ -56,30 +63,47 @@ def test_banded_lsh_finds_exactly_the_brute_force_pairs(threshold: int) -> None:
     hashes = np.concatenate([base, perturbed])
     ids = [f"img{i:03d}" for i in range(len(hashes))]
 
-    assert set(candidate_pairs(ids, hashes, threshold)) == _brute_force(ids, hashes, threshold)
+    found = _as_string_pairs(candidate_pairs(len(ids), hashes, threshold), ids)
+    assert found == _brute_force(ids, hashes, threshold)
 
 
 def test_identical_hashes_pair_at_threshold_zero() -> None:
+    ids = ["a", "b", "c"]
     hashes = np.array([7, 7, 99], dtype=np.uint64)
-    assert candidate_pairs(["a", "b", "c"], hashes, 0) == [("a", "b")]
+    assert _as_string_pairs(candidate_pairs(3, hashes, 0), ids) == {("a", "b")}
 
 
-def test_pairs_are_normalised_and_unique() -> None:
+def test_pair_codes_are_unique_and_sorted() -> None:
     hashes = np.array([1, 1, 1], dtype=np.uint64)
-    pairs = candidate_pairs(["c", "a", "b"], hashes, 0)
-    assert pairs == [("a", "b"), ("a", "c"), ("b", "c")]
-    assert all(a < b for a, b in pairs)
+    codes = candidate_pairs(3, hashes, 0)
+    assert len(codes) == 3
+    assert list(codes) == sorted(set(codes.tolist()))
 
 
 def test_threshold_above_banding_guarantee_is_rejected() -> None:
     """Silently missing pairs above the guarantee would understate leakage."""
     with pytest.raises(ValueError, match="band decomposition"):
-        candidate_pairs(["a"], np.array([1], dtype=np.uint64), MAX_EXACT_THRESHOLD + 1)
+        candidate_pairs(1, np.array([1], dtype=np.uint64), MAX_EXACT_THRESHOLD + 1)
 
 
 def test_hash_and_id_length_must_match() -> None:
     with pytest.raises(ValueError, match="ids but"):
-        candidate_pairs(["a", "b"], np.array([1], dtype=np.uint64), 0)
+        candidate_pairs(2, np.array([1], dtype=np.uint64), 0)
+
+
+# ------------------------------------------------------------------- encoding
+
+
+def test_pair_encoding_round_trips() -> None:
+    n = 54_306
+    a = np.array([0, 17, 54_304], dtype=np.int64)
+    b = np.array([1, 3, 54_305], dtype=np.int64)
+    codes = encode(a, b, n)
+    assert codes.dtype == np.int64
+    left, right = codes // n, codes % n
+    # encode normalises so the smaller index comes first
+    assert left.tolist() == [0, 3, 54_304]
+    assert right.tolist() == [1, 17, 54_305]
 
 
 # ------------------------------------------------------------------ similarity
@@ -101,19 +125,33 @@ def test_cosine_pairs_matches_a_direct_computation() -> None:
         for i, j in combinations(range(len(ids)), 2)
         if float(vectors[i] @ vectors[j]) >= threshold
     }
-    assert set(cosine_pairs(ids, vectors, threshold)) == expected
+    assert _as_string_pairs(cosine_pairs(len(ids), vectors, threshold), ids) == expected
 
 
 def test_cosine_pairs_is_chunk_size_invariant() -> None:
     rng = np.random.default_rng(2)
     vectors = _unit(rng.normal(size=(50, 8)).tolist())
-    ids = [f"v{i}" for i in range(len(vectors))]
-    assert cosine_pairs(ids, vectors, 0.2, chunk_rows=7) == cosine_pairs(ids, vectors, 0.2)
+    chunked = cosine_pairs(50, vectors, 0.2, chunk_rows=7)
+    whole = cosine_pairs(50, vectors, 0.2)
+    assert chunked.tolist() == whole.tolist()
 
 
 def test_cosine_pairs_excludes_self_matches() -> None:
     vectors = _unit([[1.0, 0.0], [1.0, 0.0], [0.0, 1.0]])
-    assert cosine_pairs(["a", "b", "c"], vectors, 0.99) == [("a", "b")]
+    assert _as_string_pairs(cosine_pairs(3, vectors, 0.99), ["a", "b", "c"]) == {("a", "b")}
+
+
+def test_an_explosive_threshold_is_rejected_rather_than_materialised() -> None:
+    """A cut that matches everything is not a duplicate detector.
+
+    Left unguarded it would allocate tens of gigabytes of pairs before anything
+    noticed; the guard turns it into a grid point recorded as rejected.
+    """
+    n = 12_000
+    identical = np.tile(np.array([[1.0, 0.0]], dtype=np.float32), (n, 1))
+    assert n * (n - 1) // 2 > MAX_PAIRS // 10  # the test is actually exercising the guard
+    with pytest.raises(TooManyPairsError, match="too loose"):
+        cosine_pairs(n, identical, -1.0)
 
 
 def test_similarity_quantiles_are_monotone() -> None:
@@ -142,36 +180,48 @@ def test_leaf_map_pairs_ignores_uncovered_images() -> None:
     assert pairs == {("a", "b"), ("c", "d")}
 
 
-def test_score_pairs_excludes_uncoverable_predictions() -> None:
+def _codes(index: pd.DataFrame, wanted: list[tuple[str, str]]) -> np.ndarray:
+    """Encode named pairs against the positions in ``index``."""
+    position = {image_id: i for i, image_id in enumerate(index["image_id"])}
+    n = len(index)
+    left = np.array([position[a] for a, _ in wanted], dtype=np.int64)
+    right = np.array([position[b] for _, b in wanted], dtype=np.int64)
+    return np.sort(encode(left, right, n))
+
+
+def test_score_excludes_uncoverable_predictions() -> None:
     """A predicted pair touching an unmapped image is unknown, not wrong.
 
     Counting it as a false positive would punish the detector for the leaf
     map's 74% coverage rather than for its own behaviour.
     """
     index = _index_with_leaves()
-    truth = leaf_map_pairs(index)
-    covered = set(index.loc[index["leaf_id"].notna(), "image_id"])
+    truth, covered = leaf_map_pair_codes(index)
 
-    score = score_pairs([("a", "b"), ("a", "e")], truth, covered)
+    score = score_pair_codes(
+        _codes(index, [("a", "b"), ("a", "e")]), truth, covered, len(index)
+    )
     assert score.n_predicted == 2
     assert score.n_scorable == 1
     assert score.precision == 1.0
     assert score.recall == 0.5
 
 
-def test_score_pairs_penalises_a_genuine_false_positive() -> None:
+def test_score_penalises_a_genuine_false_positive() -> None:
     index = _index_with_leaves()
-    truth = leaf_map_pairs(index)
-    covered = set(index.loc[index["leaf_id"].notna(), "image_id"])
+    truth, covered = leaf_map_pair_codes(index)
 
-    score = score_pairs([("a", "b"), ("a", "c")], truth, covered)
+    score = score_pair_codes(
+        _codes(index, [("a", "b"), ("a", "c")]), truth, covered, len(index)
+    )
     assert score.n_scorable == 2
     assert score.precision == 0.5
 
 
-def test_score_pairs_handles_no_predictions() -> None:
+def test_score_handles_no_predictions() -> None:
     index = _index_with_leaves()
-    score = score_pairs([], leaf_map_pairs(index), {"a", "b", "c", "d"})
+    truth, covered = leaf_map_pair_codes(index)
+    score = score_pair_codes(np.array([], dtype=np.int64), truth, covered, len(index))
     assert score.precision == 0.0
     assert score.recall == 0.0
     assert score.f1 == 0.0

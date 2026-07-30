@@ -1,0 +1,14 @@
+# Experiment 6 — where the model looks.
+#
+# Grad-CAM on matched crop/disease pairs: in-domain and correct, out-of-domain
+# and wrong. Plus the background-only model's maps drawn over the full image, to
+# show where the shortcut lives.
+
+name: exp6_gradcam
+experiment: gradcam
+
+source_run: exp3a_color
+background_run: exp3c1_background_only
+label_space: shared_27
+n_examples_per_class: 2
+target_layer: layer4

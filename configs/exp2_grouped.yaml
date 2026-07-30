@@ -1,0 +1,15 @@
+# Experiment 2 — the same model, the same data, a split that respects duplicates.
+#
+# Identical to exp1_naive_random in every respect except that no near-duplicate
+# group may span train, val and test. The difference between the two runs is the
+# part of the headline number that came from images the model had already seen.
+
+name: exp2_grouped
+experiment: supervised
+
+dataset: plantvillage
+condition: color
+split: grouped
+
+# Report the paired bootstrap difference against this run.
+compare_against: exp1_naive_random

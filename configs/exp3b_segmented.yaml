@@ -1,0 +1,12 @@
+# Experiment 3(b) — background removed, leaf only.
+#
+# The shipped segmented variant. Read against (a): how much of the colour-image
+# score survives when the background is taken away?
+
+name: exp3b_segmented
+experiment: supervised
+
+dataset: plantvillage
+condition: segmented
+split: grouped
+restrict_to_common_subset: true

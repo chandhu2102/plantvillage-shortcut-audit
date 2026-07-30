@@ -1,0 +1,27 @@
+# Experiment 4 — zero-shot lab-to-field, and whether the model knows it is wrong.
+#
+# Takes the exp3a model (PlantVillage colour, grouped split) and evaluates it on
+# PlantDoc without any adaptation, restricted to the aligned label space.
+#
+# Both label spaces are reported. SHARED-27 is the headline; SHARED-24 drops the
+# three classes whose alignment is an assumption. The gap between them is the
+# uncertainty the label mapping introduces, and it bounds how far the
+# cross-domain number can be trusted.
+
+name: exp4_crossdomain
+experiment: crossdomain
+
+source_run: exp3a_color
+label_spaces: [shared_27, shared_24]
+
+# Headline masks the logits to the aligned classes. The unrestricted variant
+# argmaxes over all 38 and counts an unmappable prediction as an error; it is
+# reported alongside because it is what actually happens if you deploy the model
+# as trained.
+logit_modes: [masked, unrestricted]
+
+calibration:
+  # Fit the temperature on the PlantVillage validation split, then ask whether
+  # it still helps out of domain.
+  fit_on: plantvillage_val
+  report_in_domain_contrast: true

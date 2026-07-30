@@ -1,0 +1,22 @@
+# Experiment 5 — how much field labelling would this actually need?
+#
+# Fine-tunes on stratified subsets of the grouped PlantDoc training pool and
+# plots macro-F1 against the absolute number of field labels.
+#
+# Honest note carried into the README: the pool holds roughly 1,500 images
+# across 27 classes, so the 1% point is about 15 labels and most classes are
+# absent from it entirely. Classes absent from a subset keep their
+# PlantVillage-trained weights and are still evaluated. The low-end points look
+# bad for a real reason.
+
+name: exp5_fieldcurve
+experiment: fieldcurve
+
+source_run: exp3a_color
+fractions: [0.01, 0.05, 0.10, 0.25, 0.50]
+label_space: shared_27
+method: probe # linear probe on frozen features, for 15 runs
+
+# One point is additionally run as a full fine-tune so the probe-vs-finetune
+# offset is measured rather than assumed.
+finetune_calibration_point: 0.50

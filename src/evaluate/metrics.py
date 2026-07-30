@@ -25,10 +25,10 @@ from sklearn.metrics import confusion_matrix, f1_score
 
 DEFAULT_BOOTSTRAP_RESAMPLES = 1_000
 
-#: Label vectors arrive either as python sequences or as numpy arrays of
-#: strings, depending on whether they came from a DataFrame or a bootstrap
-#: resample. Both are acceptable everywhere in this module.
-Labels = Sequence[str] | np.ndarray
+#: Label vectors arrive as python sequences, pandas Series or numpy arrays of
+#: strings, depending on whether they came from a DataFrame column or a
+#: bootstrap resample. All three are acceptable everywhere in this module.
+Labels = Sequence[str] | pd.Series | np.ndarray
 
 
 @dataclass(frozen=True, slots=True)

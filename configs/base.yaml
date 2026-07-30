@@ -1,0 +1,44 @@
+# Shared methodology. Stated once so it cannot drift between experiments.
+#
+# Every other config inherits this and overrides only what it needs. The values
+# here are the ones the README's Methods section describes.
+
+# Three seeds minimum, everywhere. A difference smaller than the seed-to-seed
+# spread is not reported as a finding.
+seeds: [0, 1, 2]
+
+dataset: plantvillage
+condition: color
+split: grouped # experiment 1 is the only config allowed to override this
+
+train:
+  backbone: resnet18
+  image_size: 224
+  epochs: 5
+  batch_size: 64
+  learning_rate: 0.0003
+  weight_decay: 0.0001
+  num_workers: 6
+  label_smoothing: 0.0
+
+evaluate:
+  bootstrap_resamples: 1000 # resampled over duplicate groups, not images
+  bootstrap_alpha: 0.05
+  calibration_bins: 15
+  permutations: 20 # for the empirical macro-F1 chance baseline
+
+dedup:
+  # Grids searched on validation only, scored against leaf-map.json.
+  hamming_grid: [0, 2, 4, 6, 7]
+  cosine_grid: [0.90, 0.93, 0.95, 0.97, 0.98, 0.99]
+  # Used only where no leaf map exists to fit against (PlantDoc). Transferred
+  # from the PlantVillage fit, and reported as a transfer rather than a fit.
+  fallback_hamming: 4
+  fallback_cosine: 0.97
+
+masking:
+  background_threshold: 12 # segmented pixel <= this on every channel is background
+  min_patch_side: 48
+
+# Subsample fraction for fast end-to-end checks. null means use everything.
+subsample: null

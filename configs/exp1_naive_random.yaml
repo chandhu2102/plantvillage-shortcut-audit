@@ -1,0 +1,18 @@
+# Experiment 1 — the number the literature reports.
+#
+# PlantVillage color, random stratified split, no duplicate handling. This is
+# the claim under test, not a result. The point of running it is to have a
+# faithful baseline for experiment 2 to subtract from.
+#
+# It is the only config permitted to set `split: random`.
+
+name: exp1_naive_random
+experiment: supervised
+
+dataset: plantvillage
+condition: color
+split: random
+
+# Even though this split is deliberately leaky, the duplicate groups are still
+# computed so the run can report how many of them straddle the boundary.
+report_leakage: true

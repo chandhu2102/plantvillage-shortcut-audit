@@ -1,0 +1,18 @@
+# Experiment 3(c1) — BACKGROUND ONLY. The single most informative run here.
+#
+# The leaf region is zeroed out, so the model sees the background and the leaf's
+# silhouette and nothing else. Any score meaningfully above the empirical chance
+# baseline means disease is predictable without looking at the plant.
+#
+# The silhouette is a real confound: outline -> crop species -> a short list of
+# candidate classes. exp3c2_background_patch removes it, and the two must be
+# read together.
+
+name: exp3c1_background_only
+experiment: supervised
+
+dataset: plantvillage
+condition: background_only
+split: grouped
+restrict_to_common_subset: true
+report_permutation_null: true

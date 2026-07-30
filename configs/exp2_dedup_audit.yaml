@@ -1,0 +1,16 @@
+# Experiment 2, first half — how many near-duplicates are there, and how many
+# cross the random split boundary?
+#
+# Trains nothing. Detects duplicates on both datasets, reports the group
+# structure, measures how badly experiment 1's random split leaks, and compares
+# our clustering to leaf-map.json.
+
+name: exp2_dedup_audit
+experiment: dedup_audit
+
+datasets: [plantvillage, plantdoc]
+
+# PlantDoc images are bounding-box crops, so several routinely come from one
+# source photograph. Its upstream train/test split is not group-safe and is
+# reported on, not inherited.
+audit_upstream_plantdoc_split: true
