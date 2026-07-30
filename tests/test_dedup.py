@@ -250,49 +250,52 @@ def test_score_handles_no_predictions() -> None:
 # ------------------------------------------------------------ threshold choice
 
 
-def test_threshold_selection_prefers_the_grid_point_that_matches_the_leaf_map() -> None:
-    """Two leaves, four images: a tight threshold should win over a loose one."""
-    index = pd.DataFrame(
-        {
-            "image_id": ["a", "b", "c", "d"],
-            "leaf_id": ["leaf1", "leaf1", "leaf2", "leaf2"],
-            "label": ["x"] * 4,
-        }
-    )
-    # a,b identical; c,d identical. The two leaves sit at cosine 0.8 from each
-    # other, so a loose cosine cut of 0.5 would wrongly merge all four.
-    hashes = _hashes([0], [0], [0xFF] * HASH_BYTES, [0xFF] * HASH_BYTES)
-    vectors = _unit([[1, 0], [1, 0], [0.8, 0.6], [0.8, 0.6]])
+def test_threshold_selection_picks_the_cut_that_matches_the_leaf_map() -> None:
+    """Two leaves, four consecutive frames: a cut that separates them should win.
 
-    choice = select_thresholds(index, hashes, vectors, hamming_grid=(0, 8), cosine_grid=(0.5, 0.99))
-    assert choice.validation_score.f1 == 1.0
-    assert choice.cosine == 0.99
-    assert len(choice.grid) == 4
-
-
-def test_threshold_selection_breaks_ties_towards_recall() -> None:
-    """When F1 ties, the more inclusive threshold wins.
-
-    Over-merging only makes the split stricter; a missed duplicate pair is the
-    failure that lets the same leaf sit in train and test.
+    Frames 10 and 11 are one leaf, 12 and 13 another. A loose cut runs all four
+    together; a tight one splits them at the visual boundary.
     """
     index = pd.DataFrame(
         {
             "image_id": ["a", "b", "c", "d"],
+            "join_key": [f"uuid___Scab {n}" for n in (10, 11, 12, 13)],
+            "label": ["Apple___Apple_scab"] * 4,
             "leaf_id": ["leaf1", "leaf1", "leaf2", "leaf2"],
-            "label": ["x"] * 4,
         }
     )
-    hashes = _hashes([0], [0], [0xFF] * HASH_BYTES, [0xFF] * HASH_BYTES)
-    vectors = _unit([[1, 0], [1, 0], [0, 1], [0, 1]])  # leaves orthogonal: both cuts score 1.0
+    # a~b and c~d are near-identical; b to c drops to cosine 0.3, which a cut
+    # of 0.1 tolerates (merging both leaves into one run) and 0.5 does not.
+    vectors = _unit([[1, 0.02], [1.0, 0.0], [0.3, 0.954], [0.32, 0.947]])
 
-    choice = select_thresholds(index, hashes, vectors, hamming_grid=(0, 8), cosine_grid=(0.5, 0.99))
-    assert choice.validation_score.f1 == 1.0
-    assert choice.cosine == 0.5
+    choice = select_thresholds(
+        index, _hashes([1], [2], [3], [4]), vectors, similarity_grid=(0.1, 0.5)
+    )
+    assert choice.similarity_cut == 0.5
+    assert choice.validation_ari == 1.0
+
+
+def test_threshold_grid_is_reported_in_full() -> None:
+    """The sensitivity of the choice has to be visible, not just the winner."""
+    index = pd.DataFrame(
+        {
+            "image_id": ["a", "b", "c", "d"],
+            "join_key": [f"uuid___Scab {n}" for n in (10, 11, 12, 13)],
+            "label": ["Apple___Apple_scab"] * 4,
+            "leaf_id": ["leaf1", "leaf1", "leaf2", "leaf2"],
+        }
+    )
+    vectors = _unit([[1, 0.02], [1.0, 0.0], [0.3, 0.954], [0.32, 0.947]])
+    grid = (0.1, 0.5, 0.9)
+
+    choice = select_thresholds(index, _hashes([1], [2], [3], [4]), vectors, similarity_grid=grid)
+    assert [g["similarity_cut"] for g in choice.grid] == list(grid)
+    assert all("ari" in g for g in choice.grid)
 
 
 def test_threshold_selection_requires_leaf_map_coverage() -> None:
     index = pd.DataFrame({"image_id": ["a", "b"], "leaf_id": [None, None], "label": ["x", "x"]})
+    index = index.assign(join_key=["uuid___Scab 1", "uuid___Scab 2"])
     with pytest.raises(ValueError, match="cannot select thresholds"):
         select_thresholds(index, _hashes([1], [2]), _unit([[1, 0], [0, 1]]))
 

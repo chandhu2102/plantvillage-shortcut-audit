@@ -42,8 +42,7 @@ def run(config: Config, verbose: bool = True) -> dict[str, Any]:
         dataset = load_dataset(name)
         grouping = load_grouping(
             dataset,
-            fallback_hamming=int(dedup_cfg.get("fallback_hamming", 4)),
-            fallback_cosine=float(dedup_cfg.get("fallback_cosine", 0.97)),
+            fallback_similarity_cut=float(dedup_cfg.get("fallback_similarity_cut", 0.80)),
         )
         labels = dataset.labels
         stats = group_stats(grouping.groups, labels)

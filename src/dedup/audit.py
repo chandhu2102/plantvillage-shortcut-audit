@@ -24,14 +24,15 @@ import numpy as np
 import pandas as pd
 from sklearn.metrics import adjusted_rand_score
 
-from src.dedup.hashing import MAX_EXACT_THRESHOLD, candidate_pairs
+from src.dedup.capture import DEFAULT_MAX_RUN, segment_capture_runs
+from src.dedup.hashing import candidate_pairs
 from src.dedup.pairs import TooManyPairsError, encode, to_string_pairs, union
 from src.dedup.similarity import cosine_pairs
 
-#: Distances over 256 bits, so these are far tighter than the same numbers
-#: would be on a 64-bit hash. 16/256 is about 6% of bits differing.
-DEFAULT_HAMMING_GRID: tuple[int, ...] = (0, 4, 8, 12, 16)
-DEFAULT_COSINE_GRID: tuple[float, ...] = (0.90, 0.93, 0.95, 0.97, 0.98, 0.99)
+#: Candidate cuts for the capture-run segmentation. Consecutive frames of one
+#: leaf sit well above these; consecutive frames of *different* leaves in the
+#: same session sit around them, which is what makes the cut informative.
+DEFAULT_SIMILARITY_GRID: tuple[float, ...] = (0.70, 0.75, 0.80, 0.85, 0.88, 0.90, 0.93)
 
 
 def leaf_map_pair_codes(index: pd.DataFrame) -> tuple[np.ndarray, np.ndarray]:
@@ -121,17 +122,20 @@ def score_pair_codes(
 
 @dataclass(frozen=True, slots=True)
 class ThresholdChoice:
-    """The selected thresholds and the grid that justified them."""
+    """The selected segmentation cut and the grid that justified it."""
 
-    hamming: int
-    cosine: float
+    #: Cosine below which two consecutive frames are taken to be different
+    #: leaves. The only fitted parameter in the grouping.
+    similarity_cut: float
+    #: Adjusted Rand index against the leaf map on the validation slice.
+    validation_ari: float
     validation_score: PairScore
     grid: list[dict[str, float | int | str]] = field(default_factory=list)
 
     def as_dict(self) -> dict[str, object]:
         return {
-            "hamming": self.hamming,
-            "cosine": self.cosine,
+            "similarity_cut": self.similarity_cut,
+            "validation_ari": self.validation_ari,
             "validation": self.validation_score.as_dict(),
             "grid": self.grid,
         }
@@ -141,61 +145,65 @@ def select_thresholds(
     val_index: pd.DataFrame,
     hashes: np.ndarray,
     normalised_vectors: np.ndarray,
-    hamming_grid: Sequence[int] = DEFAULT_HAMMING_GRID,
-    cosine_grid: Sequence[float] = DEFAULT_COSINE_GRID,
+    similarity_grid: Sequence[float] = DEFAULT_SIMILARITY_GRID,
+    max_run: int = DEFAULT_MAX_RUN,
 ) -> ThresholdChoice:
-    """Pick ``(hamming, cosine)`` maximising pair-F1 against the leaf map.
+    """Fit the capture-run similarity cut on the validation slice.
 
-    Runs on the validation split only. The whole grid is returned alongside the
-    winner so the sensitivity of the choice is visible in ``results/`` rather
-    than hidden behind a single number, and grid points rejected for producing
-    an implausible number of pairs are recorded as rejected rather than dropped.
+    The objective is the adjusted Rand index of the resulting *partition*
+    against the published leaf map, not pairwise F1. Pairwise F1 can look
+    healthy while the partition is badly fragmented, and it is the partition
+    that decides the splits.
+
+    Runs on validation only. The whole grid is returned alongside the winner so
+    the sensitivity of the choice is visible in ``results/`` rather than hidden
+    behind one number.
 
     Raises:
-        ValueError: if the validation split has no leaf-map coverage at all, or
-            if no grid point was evaluable.
+        ValueError: if the validation slice has no leaf-map coverage, in which
+            case the caller must fall back to a transferred cut.
     """
-    n = len(val_index)
-    truth, covered = leaf_map_pair_codes(val_index)
+    del hashes  # exact-hash edges use a fixed threshold of 0; nothing to fit
+    index = val_index.reset_index(drop=True)
+    truth, covered = leaf_map_pair_codes(index)
     if not len(truth):
         raise ValueError(
             "no same-leaf pairs in the validation split; cannot select thresholds "
             "against the leaf map"
         )
 
-    hamming_sets: dict[int, np.ndarray | None] = {
-        t: _try(lambda t=t: candidate_pairs(n, hashes, t))  # type: ignore[misc]
-        for t in hamming_grid
-        if t <= MAX_EXACT_THRESHOLD
-    }
-    cosine_sets: dict[float, np.ndarray | None] = {
-        c: _try(lambda c=c: cosine_pairs(n, normalised_vectors, c))  # type: ignore[misc]
-        for c in cosine_grid
-    }
-
+    n = len(index)
+    leaf_ids = index["leaf_id"].astype(str)
     grid: list[dict[str, float | int | str]] = []
-    best: tuple[tuple[float, float], int, float, PairScore] | None = None
+    best: tuple[float, float, PairScore] | None = None
 
-    for t, h_pairs in hamming_sets.items():
-        for c, c_pairs in cosine_sets.items():
-            if h_pairs is None or c_pairs is None:
-                grid.append({"hamming": t, "cosine": c, "status": "rejected_too_many_pairs"})
-                continue
-            score = score_pair_codes(union(h_pairs, c_pairs), truth, covered, n)
-            grid.append({"hamming": t, "cosine": c, "status": "ok", **score.as_dict()})
-            # Ties on F1 break towards recall. Merging two images that are not
-            # really duplicates only makes the split stricter; missing a real
-            # duplicate pair lets it straddle train and test, which is the
-            # failure this stage exists to prevent.
-            key = (score.f1, score.recall)
-            if best is None or key > best[0]:
-                best = (key, t, c, score)
+    for cut in similarity_grid:
+        runs = segment_capture_runs(index, normalised_vectors, cut, max_run=max_run)
+        predicted = _partition_pair_codes(runs.to_numpy(), n)
+        score = score_pair_codes(predicted, truth, covered, n)
+        ari = float(adjusted_rand_score(leaf_ids[covered], runs.to_numpy()[covered]))
+        grid.append({"similarity_cut": cut, "ari": ari, "status": "ok", **score.as_dict()})
+        if best is None or ari > best[0]:
+            best = (ari, cut, score)
 
-    if best is None:
-        raise ValueError("every grid point was rejected; widen the thresholds")
+    assert best is not None  # the grid is never empty
+    ari, cut, score = best
+    return ThresholdChoice(
+        similarity_cut=cut, validation_ari=ari, validation_score=score, grid=grid
+    )
 
-    _, hamming, cosine, score = best
-    return ThresholdChoice(hamming=hamming, cosine=cosine, validation_score=score, grid=grid)
+
+def _partition_pair_codes(group_ids: np.ndarray, n: int) -> np.ndarray:
+    """Every within-group pair of a partition, as encoded codes."""
+    blocks: list[np.ndarray] = []
+    frame = pd.DataFrame({"group": group_ids, "position": np.arange(n)})
+    for _, rows in frame.groupby("group"):
+        members = rows["position"].to_numpy()
+        if len(members) < 2:
+            continue
+        left, right = np.triu_indices(len(members), k=1)
+        blocks.append(encode(members[left], members[right], n))
+    return np.unique(np.concatenate(blocks)) if blocks else np.array([], dtype=np.int64)
 
 
 def _try(build: Callable[[], np.ndarray]) -> np.ndarray | None:
@@ -218,7 +226,12 @@ def duplicate_pairs(
     hamming: int,
     cosine: float,
 ) -> tuple[list[tuple[str, str]], dict[str, int]]:
-    """Union of the two detectors, plus a breakdown of what each contributed."""
+    """Pairwise detector union. Reporting only — the grouping uses capture runs.
+
+    Kept so the dedup audit can report what a purely pairwise detector would
+    have found, which is the comparison that shows why the grouping does not
+    use one.
+    """
     n = len(image_ids)
     from_hash = candidate_pairs(n, hashes, hamming)
     from_embedding = cosine_pairs(n, normalised_vectors, cosine)
@@ -285,8 +298,7 @@ def normalise_pair(a: str, b: str) -> tuple[str, str]:
 
 
 __all__ = [
-    "DEFAULT_COSINE_GRID",
-    "DEFAULT_HAMMING_GRID",
+    "DEFAULT_SIMILARITY_GRID",
     "PairScore",
     "ThresholdChoice",
     "agreement_with_leaf_map",

@@ -28,14 +28,14 @@ evaluate:
   permutations: 20 # for the empirical macro-F1 chance baseline
 
 dedup:
-  # Grids searched on validation only, scored against leaf-map.json.
-  # Distances over a 256-bit perceptual hash.
-  hamming_grid: [0, 4, 8, 12, 16]
-  cosine_grid: [0.90, 0.93, 0.95, 0.97, 0.98, 0.99]
-  # Used only where no leaf map exists to fit against (PlantDoc). Transferred
+  # The capture-run similarity cut, searched on validation only and scored by
+  # adjusted Rand index against leaf-map.json. This is the grouping's only
+  # fitted parameter; exact perceptual-hash matches use a fixed threshold of 0.
+  similarity_grid: [0.70, 0.75, 0.80, 0.85, 0.88, 0.90, 0.93]
+  max_run: 8
+  # Used only where there is no leaf map to fit against (PlantDoc). Transferred
   # from the PlantVillage fit, and reported as a transfer rather than a fit.
-  fallback_hamming: 8
-  fallback_cosine: 0.97
+  fallback_similarity_cut: 0.80
 
 masking:
   background_threshold: 12 # segmented pixel <= this on every channel is background

@@ -39,7 +39,7 @@ def main() -> int:
         print(
             f"{name}: {grouping.n_pairs:,} duplicate pairs -> "
             f"{grouping.groups.nunique():,} groups "
-            f"(hamming<={grouping.choice.hamming}, cosine>={grouping.choice.cosine}) "
+            f"(capture-run cut {grouping.choice.similarity_cut}) "
             f"in {time.time() - started:.0f}s",
             flush=True,
         )
@@ -47,9 +47,9 @@ def main() -> int:
         score = grouping.choice.validation_score
         if score.n_true:
             print(
-                f"   validation fit vs leaf map: precision {score.precision:.3f}, "
-                f"recall {score.recall:.3f}, F1 {score.f1:.3f} "
-                f"over {score.n_true:,} true pairs",
+                f"   validation fit vs leaf map: ARI {grouping.choice.validation_ari:.3f}, "
+                f"pair precision {score.precision:.3f}, recall {score.recall:.3f}, "
+                f"F1 {score.f1:.3f} over {score.n_true:,} true pairs",
                 flush=True,
             )
     return 0

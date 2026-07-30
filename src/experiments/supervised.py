@@ -78,13 +78,13 @@ def run(config: Config, verbose: bool = True) -> dict[str, Any]:
     dataset = load_dataset(dataset_name)
     grouping = load_grouping(
         dataset,
-        fallback_hamming=int(dedup_cfg.get("fallback_hamming", 4)),
-        fallback_cosine=float(dedup_cfg.get("fallback_cosine", 0.97)),
+        fallback_similarity_cut=float(dedup_cfg.get("fallback_similarity_cut", 0.80)),
     )
     say(
         f"  grouping: {grouping.n_pairs:,} duplicate pairs, "
         f"{grouping.groups.nunique():,} groups "
-        f"(hamming<={grouping.choice.hamming}, cosine>={grouping.choice.cosine})"
+        f"(capture-run cut {grouping.choice.similarity_cut}, "
+        f"validation ARI vs leaf map {grouping.choice.validation_ari:.3f})"
     )
 
     index, condition_reports = _prepare_images(config, dataset.index, condition, say)

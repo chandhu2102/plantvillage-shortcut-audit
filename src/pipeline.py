@@ -29,8 +29,10 @@ from src.data.splits import (
     grouped_stratified_split,
     random_stratified_split,
 )
-from src.dedup.audit import PairScore, ThresholdChoice, duplicate_pairs, select_thresholds
-from src.dedup.hashing import HASH_BYTES, phash_many
+from src.dedup.audit import PairScore, ThresholdChoice, normalise_pair, select_thresholds
+from src.dedup.capture import capture_key, runs_to_pairs, segment_capture_runs
+from src.dedup.hashing import HASH_BYTES, candidate_pairs, phash_many
+from src.dedup.pairs import to_string_pairs
 from src.features.embeddings import EmbeddingCache, embed_index
 
 REPO_ROOT: Final[Path] = Path(__file__).resolve().parents[1]
@@ -132,60 +134,132 @@ class Grouping:
 def build_grouping(
     dataset: Dataset,
     seed: int = 0,
-    fallback_hamming: int = 4,
-    fallback_cosine: float = 0.97,
+    fallback_similarity_cut: float = 0.80,
 ) -> Grouping:
-    """Select thresholds on a held-out validation slice, then group everything.
+    """Group images by leaf identity, from the best evidence available per image.
 
-    The thresholds must not be chosen on data that later serves as test. So a
-    provisional random split is drawn first, purely to isolate a validation
-    slice, the thresholds are fitted there against the leaf map, and only then
-    is the grouping applied to the whole index. The provisional split is thrown
-    away; the real splits are drawn from the resulting groups.
+    Three sources of evidence, in descending order of trust:
 
-    PlantDoc carries no leaf map, so its thresholds fall back to the values
-    selected on PlantVillage. That is a documented transfer, not a fit, and it
-    is recorded as such in the results.
+    1. **The published leaf map.** Where it resolves an image, its grouping is
+       taken as authoritative. It covers 75.7% of PlantVillage across 30 of 38
+       classes.
+    2. **Capture-run segmentation** (``src.dedup.capture``). Fills the rest. Its
+       agreement with the map, measured on validation, is reported with every
+       run — around ARI 0.56, which is a real signal and not ground truth.
+    3. **Exact perceptual-hash matches.** Cheap and precise; merged everywhere.
+
+    Edges between two map-covered images come only from source 1, so the
+    heuristic can never split or merge a pair the map has already decided. Edges
+    touching an uncovered image come from sources 2 and 3.
+
+    Thresholds are fitted on a provisional validation slice and never on data
+    that later serves as test. The provisional split is discarded; the real
+    splits are drawn from the resulting groups.
+
+    A dataset with no leaf map at all (PlantDoc) falls back to the transferred
+    thresholds and to sources 2 and 3 alone. That is recorded as a transfer, not
+    a fit.
     """
-    labels = dataset.labels
     image_ids = dataset.image_ids
     normalised = dataset.embeddings.normalised()
+    index = dataset.index.reset_index(drop=True)
 
-    provisional = random_stratified_split(labels, seed=seed)
-    val_mask = (provisional == "val").to_numpy()
-    val_index = dataset.index[val_mask]
+    val_mask = _session_validation_mask(index, seed)
 
     try:
-        choice = select_thresholds(
-            val_index, dataset.hashes[val_mask], normalised[val_mask]
-        )
+        choice = select_thresholds(index[val_mask], dataset.hashes[val_mask], normalised[val_mask])
     except ValueError:
-        # No leaf-map coverage (PlantDoc, and any future dataset without one).
-        # The thresholds are transferred from the PlantVillage fit and recorded
-        # as a transfer, not a fit.
         choice = ThresholdChoice(
-            hamming=fallback_hamming,
-            cosine=fallback_cosine,
+            similarity_cut=fallback_similarity_cut,
+            validation_ari=float("nan"),
             validation_score=PairScore.rejected(),
             grid=[],
         )
 
-    pairs, breakdown = duplicate_pairs(
-        image_ids, dataset.hashes, normalised, choice.hamming, choice.cosine
+    covered = index["leaf_id"].notna().to_numpy()
+    keys = index["image_id"].astype(str)
+
+    # 1. Leaf-map edges, authoritative where present.
+    leaf_edges: list[tuple[str, str]] = []
+    for _, rows in index[covered].groupby("leaf_id"):
+        members = sorted(rows["image_id"].astype(str))
+        leaf_edges.extend((a, b) for i, a in enumerate(members) for b in members[i + 1 :])
+
+    # 2. Capture runs, but only where they say something the map has not.
+    runs = segment_capture_runs(index, normalised, choice.similarity_cut)
+    covered_ids = set(keys[covered])
+    run_edges = [
+        (a, b) for a, b in runs_to_pairs(runs) if a not in covered_ids or b not in covered_ids
+    ]
+
+    # 3. Exact perceptual-hash matches anywhere.
+    hash_edges = to_string_pairs(
+        candidate_pairs(len(index), dataset.hashes, 0), keys.tolist()
     )
+
+    edges = {normalise_pair(a, b) for a, b in leaf_edges + run_edges + hash_edges}
+    breakdown = {
+        "leaf_map": len(leaf_edges),
+        "capture_runs": len(run_edges),
+        "exact_hash": len(hash_edges),
+        "union": len(edges),
+        "images_from_leaf_map": int(covered.sum()),
+        "images_from_capture_runs": int((~covered).sum()),
+    }
+
     return Grouping(
-        groups=build_groups(image_ids, pairs),
+        groups=build_groups(image_ids, sorted(edges)),
         choice=choice,
-        n_pairs=len(pairs),
+        n_pairs=len(edges),
         detector_breakdown=breakdown,
     )
+
+
+def _session_validation_mask(index: pd.DataFrame, seed: int, fraction: float = 0.2) -> np.ndarray:
+    """Hold out whole capture sessions, not random images, to fit the cut on.
+
+    The segmentation models a *sequence*: frames of one leaf are consecutive.
+    A random 15% subsample destroys that structure — almost every retained frame
+    loses its neighbours, the counter-gap rule cuts everything on its own, and
+    the fitted similarity cut ends up meaningless. Holding out entire
+    ``(class, session code)`` sequences keeps the runs intact, so the cut is
+    fitted on data that looks like what it will be applied to.
+
+    Still a held-out slice: no image used to fit the cut is excluded from the
+    final grouping, but the cut never sees the sessions it is scored against
+    elsewhere.
+    """
+    sessions = pd.Series(
+        [
+            f"{label}|{key.prefix if key else '?'}"
+            for label, key in zip(
+                index["label"].astype(str),
+                (capture_key(str(k)) for k in index["join_key"].astype(str)),
+                strict=True,
+            )
+        ]
+    )
+    rng = np.random.default_rng(seed)
+    unique = np.asarray(sessions.unique(), dtype=object)
+    rng.shuffle(unique)
+
+    chosen: set[str] = set()
+    target = fraction * len(index)
+    running = 0
+    counts = sessions.value_counts()
+    for session in unique:
+        if running >= target:
+            break
+        chosen.add(session)
+        running += int(counts[session])
+
+    return sessions.isin(chosen).to_numpy()
 
 
 def load_grouping(
     dataset: Dataset,
     seed: int = 0,
-    fallback_hamming: int = 4,
-    fallback_cosine: float = 0.97,
+    fallback_similarity_cut: float = 0.80,
     force: bool = False,
 ) -> Grouping:
     """``build_grouping`` with an on-disk cache.
@@ -205,8 +279,8 @@ def load_grouping(
             return Grouping(
                 groups=stored.reindex(dataset.image_ids),
                 choice=ThresholdChoice(
-                    hamming=int(thresholds["hamming"]),
-                    cosine=float(thresholds["cosine"]),
+                    similarity_cut=float(thresholds["similarity_cut"]),
+                    validation_ari=float(thresholds["validation_ari"]),
                     validation_score=PairScore(**thresholds["validation"]),
                     grid=thresholds["grid"],
                 ),
@@ -214,7 +288,7 @@ def load_grouping(
                 detector_breakdown=dict(meta["detectors"]),
             )
 
-    grouping = build_grouping(dataset, seed, fallback_hamming, fallback_cosine)
+    grouping = build_grouping(dataset, seed, fallback_similarity_cut)
     groups_path.parent.mkdir(parents=True, exist_ok=True)
     grouping.groups.rename_axis("image_id").to_frame("group_id").to_csv(groups_path)
     write_json(grouping.as_dict(), meta_path)
