@@ -1,0 +1,248 @@
+"""Near-duplicate detection.
+
+The banded-LSH candidate step is an optimisation, and an optimisation that
+silently drops true pairs would understate the leakage this project exists to
+measure. So the main test here checks it against brute force on random hashes.
+"""
+
+from __future__ import annotations
+
+from itertools import combinations
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from src.dedup.audit import (
+    agreement_with_leaf_map,
+    duplicate_pairs,
+    leaf_map_pairs,
+    normalise_pair,
+    score_pairs,
+    select_thresholds,
+)
+from src.dedup.hashing import MAX_EXACT_THRESHOLD, candidate_pairs, hamming
+from src.dedup.similarity import cosine_pairs, similarity_quantiles
+
+# --------------------------------------------------------------------- hashing
+
+
+def test_hamming_counts_differing_bits() -> None:
+    a = np.array([0b1011, 0b0], dtype=np.uint64)
+    b = np.array([0b1000, 0b111], dtype=np.uint64)
+    assert hamming(a, b).tolist() == [2, 3]
+
+
+def _brute_force(ids: list[str], hashes: np.ndarray, threshold: int) -> set[tuple[str, str]]:
+    return {
+        normalise_pair(ids[i], ids[j])
+        for i, j in combinations(range(len(ids)), 2)
+        if int(hamming(hashes[i : i + 1], hashes[j : j + 1])[0]) <= threshold
+    }
+
+
+@pytest.mark.parametrize("threshold", [0, 2, 4, MAX_EXACT_THRESHOLD])
+def test_banded_lsh_finds_exactly_the_brute_force_pairs(threshold: int) -> None:
+    """Banding must be exhaustive, not merely fast.
+
+    Eight 8-bit bands and a threshold of at most 7: by the pigeonhole principle
+    two hashes within that distance agree on at least one whole band, so no true
+    pair can escape bucketing.
+    """
+    rng = np.random.default_rng(0)
+    base = rng.integers(0, 2**63, size=40, dtype=np.uint64)
+    # Add perturbed copies so that near-duplicates actually exist.
+    perturbed = base[:20] ^ rng.integers(0, 2**4, size=20, dtype=np.uint64)
+    hashes = np.concatenate([base, perturbed])
+    ids = [f"img{i:03d}" for i in range(len(hashes))]
+
+    assert set(candidate_pairs(ids, hashes, threshold)) == _brute_force(ids, hashes, threshold)
+
+
+def test_identical_hashes_pair_at_threshold_zero() -> None:
+    hashes = np.array([7, 7, 99], dtype=np.uint64)
+    assert candidate_pairs(["a", "b", "c"], hashes, 0) == [("a", "b")]
+
+
+def test_pairs_are_normalised_and_unique() -> None:
+    hashes = np.array([1, 1, 1], dtype=np.uint64)
+    pairs = candidate_pairs(["c", "a", "b"], hashes, 0)
+    assert pairs == [("a", "b"), ("a", "c"), ("b", "c")]
+    assert all(a < b for a, b in pairs)
+
+
+def test_threshold_above_banding_guarantee_is_rejected() -> None:
+    """Silently missing pairs above the guarantee would understate leakage."""
+    with pytest.raises(ValueError, match="band decomposition"):
+        candidate_pairs(["a"], np.array([1], dtype=np.uint64), MAX_EXACT_THRESHOLD + 1)
+
+
+def test_hash_and_id_length_must_match() -> None:
+    with pytest.raises(ValueError, match="ids but"):
+        candidate_pairs(["a", "b"], np.array([1], dtype=np.uint64), 0)
+
+
+# ------------------------------------------------------------------ similarity
+
+
+def _unit(rows: list[list[float]]) -> np.ndarray:
+    array = np.asarray(rows, dtype=np.float32)
+    return array / np.linalg.norm(array, axis=1, keepdims=True)
+
+
+def test_cosine_pairs_matches_a_direct_computation() -> None:
+    rng = np.random.default_rng(1)
+    vectors = _unit(rng.normal(size=(60, 16)).tolist())
+    ids = [f"v{i:02d}" for i in range(len(vectors))]
+    threshold = 0.3
+
+    expected = {
+        normalise_pair(ids[i], ids[j])
+        for i, j in combinations(range(len(ids)), 2)
+        if float(vectors[i] @ vectors[j]) >= threshold
+    }
+    assert set(cosine_pairs(ids, vectors, threshold)) == expected
+
+
+def test_cosine_pairs_is_chunk_size_invariant() -> None:
+    rng = np.random.default_rng(2)
+    vectors = _unit(rng.normal(size=(50, 8)).tolist())
+    ids = [f"v{i}" for i in range(len(vectors))]
+    assert cosine_pairs(ids, vectors, 0.2, chunk_rows=7) == cosine_pairs(ids, vectors, 0.2)
+
+
+def test_cosine_pairs_excludes_self_matches() -> None:
+    vectors = _unit([[1.0, 0.0], [1.0, 0.0], [0.0, 1.0]])
+    assert cosine_pairs(["a", "b", "c"], vectors, 0.99) == [("a", "b")]
+
+
+def test_similarity_quantiles_are_monotone() -> None:
+    rng = np.random.default_rng(3)
+    vectors = _unit(rng.normal(size=(200, 32)).tolist())
+    quantiles = similarity_quantiles(vectors, sample=100)
+    values = [quantiles[q] for q in sorted(quantiles)]
+    assert values == sorted(values)
+
+
+# ----------------------------------------------------------- scoring vs leaf map
+
+
+def _index_with_leaves() -> pd.DataFrame:
+    return pd.DataFrame(
+        {
+            "image_id": ["a", "b", "c", "d", "e"],
+            "leaf_id": ["leaf1", "leaf1", "leaf2", "leaf2", None],
+            "label": ["x", "x", "x", "x", "x"],
+        }
+    )
+
+
+def test_leaf_map_pairs_ignores_uncovered_images() -> None:
+    pairs = leaf_map_pairs(_index_with_leaves())
+    assert pairs == {("a", "b"), ("c", "d")}
+
+
+def test_score_pairs_excludes_uncoverable_predictions() -> None:
+    """A predicted pair touching an unmapped image is unknown, not wrong.
+
+    Counting it as a false positive would punish the detector for the leaf
+    map's 74% coverage rather than for its own behaviour.
+    """
+    index = _index_with_leaves()
+    truth = leaf_map_pairs(index)
+    covered = set(index.loc[index["leaf_id"].notna(), "image_id"])
+
+    score = score_pairs([("a", "b"), ("a", "e")], truth, covered)
+    assert score.n_predicted == 2
+    assert score.n_scorable == 1
+    assert score.precision == 1.0
+    assert score.recall == 0.5
+
+
+def test_score_pairs_penalises_a_genuine_false_positive() -> None:
+    index = _index_with_leaves()
+    truth = leaf_map_pairs(index)
+    covered = set(index.loc[index["leaf_id"].notna(), "image_id"])
+
+    score = score_pairs([("a", "b"), ("a", "c")], truth, covered)
+    assert score.n_scorable == 2
+    assert score.precision == 0.5
+
+
+def test_score_pairs_handles_no_predictions() -> None:
+    index = _index_with_leaves()
+    score = score_pairs([], leaf_map_pairs(index), {"a", "b", "c", "d"})
+    assert score.precision == 0.0
+    assert score.recall == 0.0
+    assert score.f1 == 0.0
+
+
+# ------------------------------------------------------------ threshold choice
+
+
+def test_threshold_selection_prefers_the_grid_point_that_matches_the_leaf_map() -> None:
+    """Two leaves, four images: a tight threshold should win over a loose one."""
+    index = pd.DataFrame(
+        {
+            "image_id": ["a", "b", "c", "d"],
+            "leaf_id": ["leaf1", "leaf1", "leaf2", "leaf2"],
+            "label": ["x"] * 4,
+        }
+    )
+    # a,b identical; c,d identical. The two leaves sit at cosine 0.8 from each
+    # other, so a loose cosine cut of 0.5 would wrongly merge all four.
+    hashes = np.array([0b0, 0b0, 0xFFFF_FFFF_FFFF_FFFF, 0xFFFF_FFFF_FFFF_FFFF], dtype=np.uint64)
+    vectors = _unit([[1, 0], [1, 0], [0.8, 0.6], [0.8, 0.6]])
+
+    choice = select_thresholds(index, hashes, vectors, hamming_grid=(0, 7), cosine_grid=(0.5, 0.99))
+    assert choice.validation_score.f1 == 1.0
+    assert choice.cosine == 0.99
+    assert len(choice.grid) == 4
+
+
+def test_threshold_selection_breaks_ties_towards_recall() -> None:
+    """When F1 ties, the more inclusive threshold wins.
+
+    Over-merging only makes the split stricter; a missed duplicate pair is the
+    failure that lets the same leaf sit in train and test.
+    """
+    index = pd.DataFrame(
+        {
+            "image_id": ["a", "b", "c", "d"],
+            "leaf_id": ["leaf1", "leaf1", "leaf2", "leaf2"],
+            "label": ["x"] * 4,
+        }
+    )
+    hashes = np.array([0b0, 0b0, 0xFFFF_FFFF_FFFF_FFFF, 0xFFFF_FFFF_FFFF_FFFF], dtype=np.uint64)
+    vectors = _unit([[1, 0], [1, 0], [0, 1], [0, 1]])  # leaves orthogonal: both cuts score 1.0
+
+    choice = select_thresholds(index, hashes, vectors, hamming_grid=(0, 7), cosine_grid=(0.5, 0.99))
+    assert choice.validation_score.f1 == 1.0
+    assert choice.cosine == 0.5
+
+
+def test_threshold_selection_requires_leaf_map_coverage() -> None:
+    index = pd.DataFrame({"image_id": ["a", "b"], "leaf_id": [None, None], "label": ["x", "x"]})
+    with pytest.raises(ValueError, match="cannot select thresholds"):
+        select_thresholds(index, np.array([1, 2], dtype=np.uint64), _unit([[1, 0], [0, 1]]))
+
+
+def test_duplicate_pairs_reports_what_each_detector_contributed() -> None:
+    ids = ["a", "b", "c"]
+    hashes = np.array([0, 0, 0xFFFF], dtype=np.uint64)  # a~b by hash
+    vectors = _unit([[1, 0], [0, 1], [0, 1]])  # b~c by embedding
+
+    pairs, breakdown = duplicate_pairs(ids, hashes, vectors, hamming=0, cosine=0.99)
+    assert set(pairs) == {("a", "b"), ("b", "c")}
+    assert breakdown == {"phash_only": 1, "embedding_only": 1, "both": 0, "union": 2}
+
+
+def test_agreement_reports_ari_and_pair_scores() -> None:
+    index = _index_with_leaves()
+    groups = pd.Series({"a": "g0", "b": "g0", "c": "g1", "d": "g1", "e": "g2"})
+
+    agreement = agreement_with_leaf_map(groups, index)
+    assert agreement["covered_images"] == 4
+    assert agreement["adjusted_rand_index"] == 1.0
+    assert agreement["precision"] == 1.0
+    assert agreement["recall"] == 1.0

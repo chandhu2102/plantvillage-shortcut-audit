@@ -37,7 +37,7 @@ def _synthetic_pair(
 
 
 def test_mask_recovers_the_leaf_rectangle() -> None:
-    color, segmented = _synthetic_pair()
+    _, segmented = _synthetic_pair()
     mask = leaf_mask(segmented)
     assert mask[40, 40]
     assert not mask[5, 5]
