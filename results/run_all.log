@@ -14,3 +14,10 @@ plantdoc: 47 duplicate pairs -> 2,533 groups (capture-run cut 0.8) in 0s
   grouping: 157,108 duplicate pairs, 11,824 groups (capture-run cut 0.8, validation ARI vs leaf map 0.554)
   seed 0
     leakage: 7,691 duplicate groups straddle the split; 7,647 test images have a twin in train
+  epoch 1/5 loss=0.1923 val_macro_f1=0.9596
+  epoch 2/5 loss=0.0543 val_macro_f1=0.9677
+  epoch 3/5 loss=0.0250 val_macro_f1=0.9897
+  epoch 4/5 loss=0.0117 val_macro_f1=0.9928
+  epoch 5/5 loss=0.0057 val_macro_f1=0.9963
+    test macro-F1 0.9963  accuracy 0.9978
+  seed 1
