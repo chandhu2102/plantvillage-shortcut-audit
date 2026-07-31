@@ -1,0 +1,16 @@
+warming shared caches (index, hashes, embeddings, groups)
+plantvillage: 54,305 images indexed, hashed and embedded in 0s
+plantvillage: 157,108 duplicate pairs -> 11,824 groups (capture-run cut 0.8) in 0s
+   detectors: {'capture_runs': 30941, 'exact_hash': 21, 'images_from_capture_runs': 13194, 'images_from_leaf_map': 41111, 'leaf_map': 126166, 'union': 157108}
+   validation fit vs leaf map: ARI 0.554, pair precision 0.728, recall 0.447, F1 0.554 over 46,050 true pairs
+plantdoc: 2,578 images indexed, hashed and embedded in 0s
+plantdoc: 47 duplicate pairs -> 2,533 groups (capture-run cut 0.8) in 0s
+   detectors: {'capture_runs': 0, 'exact_hash': 47, 'images_from_capture_runs': 2578, 'images_from_leaf_map': 0, 'leaf_map': 0, 'union': 47}
+
+==============================================================
+  exp1_naive_random  (05:36:26)
+==============================================================
+[exp1_naive_random] dataset=plantvillage condition=color split=random
+  grouping: 157,108 duplicate pairs, 11,824 groups (capture-run cut 0.8, validation ARI vs leaf map 0.554)
+  seed 0
+    leakage: 7,691 duplicate groups straddle the split; 7,647 test images have a twin in train
